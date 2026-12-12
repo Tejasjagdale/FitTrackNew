@@ -1,6 +1,6 @@
 import { createTheme } from "@mui/material/styles";
 
-export const appleLiquidGlass = createTheme({
+export const glassTheme = createTheme({
   palette: {
     mode: "dark",
 

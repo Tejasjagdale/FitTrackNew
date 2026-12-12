@@ -22,6 +22,7 @@ import {
 } from '../data/progressDataService'
 
 import type { Variant } from '../data/workoutUtils'
+import { todayISTString } from '../utils/istTime'
 import WorkoutPlayer from '../components/WorkoutPlayer'
 import TodayWorkoutCard from '../components/TodayWorkoutCard'
 
@@ -36,7 +37,7 @@ export default function TodayWorkout() {
 
   const [error, setError] = useState<string | null>(null)
 
-  const todayDate = new Date().toISOString().slice(0, 10)
+  const todayDate = todayISTString()
 
   /* --------------------------------------------
      Load workout + progress data from GitHub

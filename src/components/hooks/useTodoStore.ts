@@ -18,6 +18,8 @@ import { isoNowIST, todayISTString } from "../../utils/istTime";
 
 export function useTodoStore() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
@@ -28,22 +30,41 @@ export function useTodoStore() {
   /* ================= LOAD ================= */
 
   useEffect(() => {
+    let cancelled = false;
+
     async function load() {
-      await initNotifications();
+      try {
+        const db = await loadTodoData();
+        if (cancelled) return;
 
-      await loadTodoData();
-      const db = getTodoData();
+        setRoutines(db.routines);
+        setTodos(db.todos);
+        setGroups(db.groups);
 
-      setRoutines(db.routines);
-      setTodos(db.todos);
-      setGroups(db.groups);
-
-      setLoading(false);
-
-      await rescheduleAllNotifications(db.routines, db.todos);
+        void initNotifications()
+          .then(() => {
+            if (cancelled) return;
+            const latest = getTodoData();
+            return rescheduleAllNotifications(latest.routines, latest.todos);
+          })
+          .catch(error => console.error("Failed to initialize task reminders", error));
+      } catch (error) {
+        console.error("Failed to load tasks", error);
+        if (!cancelled) setLoadError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-    load();
-  }, []);
+
+    void load();
+    return () => { cancelled = true; };
+  }, [loadAttempt]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError(false);
+    setLoadAttempt(attempt => attempt + 1);
+  };
 
   /* ================= SAVE ================= */
 
@@ -68,7 +89,8 @@ export function useTodoStore() {
     setTodoData(updated);
 
     // keep notifications in sync with latest data
-    rescheduleAllNotifications(nextRoutines, nextTodos);
+    void rescheduleAllNotifications(nextRoutines, nextTodos)
+      .catch(error => console.error("Failed to update task reminders", error));
   };
 
   /* ================= ROUTINE TOGGLE ================= */
@@ -167,6 +189,8 @@ export function useTodoStore() {
 
   return {
     loading,
+    loadError,
+    retryLoad,
 
     routines,
     todos,

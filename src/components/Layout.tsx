@@ -12,14 +12,9 @@ import {
     Stack
 } from '@mui/material'
 import { Link as RouterLink } from 'react-router-dom'
-import Brightness4Icon from '@mui/icons-material/Brightness4'
-import Brightness7Icon from '@mui/icons-material/Brightness7'
 import AccountCircleIcon from '@mui/icons-material/AccountCircle'
-import Drawer from "@mui/material/Drawer";
 import List from "@mui/material/List";
 import ListItemButton from "@mui/material/ListItemButton";
-import ListItemIcon from "@mui/material/ListItemIcon";
-import ListItemText from "@mui/material/ListItemText";
 
 import SwipeableDrawer from "@mui/material/SwipeableDrawer";
 import Avatar from "@mui/material/Avatar";
@@ -35,6 +30,7 @@ import { ProfileDialog } from './progressComponents/ProfileDialog'
 
 import {
     loadProgressData,
+    getProgressData,
     setProgressData,
     syncProgressToGitHub
 } from '../data/progressDataService'
@@ -43,8 +39,6 @@ import { ProfileData, ProgressDataFile } from '../data/progressTypes'
 import { isGitHubConfigured } from '../data/githubService'
 
 import HomeRoundedIcon from "@mui/icons-material/HomeRounded";
-import { Fab } from "@mui/material";
-import { useNavigate } from "react-router-dom";
 
 
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -54,15 +48,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const menuItems = [
         { label: "Home", icon: <HomeRoundedIcon />, path: "/home" },
         { label: "Tasks", icon: <ChecklistIcon />, path: "/todo" },
+        { label: "Today’s workout", icon: <FitnessCenterIcon />, path: "/today" },
         { label: "Variants", icon: <FitnessCenterIcon />, path: "/variant" },
         { label: "Playlists", icon: <TodayIcon />, path: "/workout-playlist" },
         { label: "Progress", icon: <ShowChartIcon />, path: "/progress" },
         { label: "Diet", icon: <FastfoodIcon />, path: "/diet" }
     ];
-    const navigate = useNavigate();
     const [profileDialogOpen, setProfileDialogOpen] = useState(false)
     const [profile, setProfile] = useState<ProfileData>({})
-    const [cachedData, setCachedData] = useState<ProgressDataFile | null>(null)
+    const [profileLoaded, setProfileLoaded] = useState(false)
 
     const hasGitHubToken = isGitHubConfigured()
     const theme = useTheme();
@@ -74,7 +68,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         loadProgressData()
             .then((data) => {
                 if (data) {
-                    setCachedData(data)
+                    setProfileLoaded(true)
                     setProfile(data.profile || {})
                 }
             })
@@ -85,16 +79,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
        SAVE + AUTO-SYNC TO GITHUB
     ---------------------------------------------------------- */
     const handleSaveProfile = async (updated: ProfileData) => {
-        if (!cachedData) return
+        if (!profileLoaded) return
 
         const newData: ProgressDataFile = {
-            ...cachedData,
+            ...getProgressData(),
             profile: updated
         }
 
         // Update UI immediately
         setProfile(updated)
-        setCachedData(newData)
 
         // Save locally
         setProgressData(newData)
@@ -137,45 +130,25 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                         minHeight: { xs: 56, sm: 64 }
                     }}
                 >
-                    {/* LOGO + TITLE */}
-                    <Box sx={{ display: "flex", alignItems: "center", flexGrow: 1, gap: 1 }}>
-
-                        <Box
-                            style={{
-                                display: "flex",
-                                alignItems: "center",
-                                textDecoration: "none",
-                                color: "inherit"
-                            }}
-                        >
-                            <img
-                                src="/favicon.png"
-                                alt="logo"
-                                onClick={() => setMenuOpen(true)}
-                                style={{ width: 28, height: 28, display: "block" }}
-                            />
-
-                            <Typography
-                                variant="h6"
-                                component="div"
-                                color="primary"
-                                sx={{
-                                    fontWeight: 700,
-                                    fontSize: { xs: "1rem", sm: "1.15rem" },
-                                    letterSpacing: "-0.2px",
-                                    ml: 1,
-                                    cursor: "pointer",
-                                }}
-                                onClick={() => navigate("/home")}
-                            >
-                                FitTrack
-                            </Typography>
-                        </Box>
-
-                    </Box>
+                    <IconButton aria-label="Open navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+                        <MenuIcon />
+                    </IconButton>
+                    <Stack
+                        component={RouterLink}
+                        to="/home"
+                        direction="row"
+                        spacing={1}
+                        alignItems="center"
+                        sx={{ mr: 'auto', color: 'text.primary', textDecoration: 'none' }}
+                    >
+                        <Box component="img" src="/favicon.png" alt="" sx={{ width: 28, height: 28 }} />
+                        <Typography fontWeight={800}>FitTrack</Typography>
+                    </Stack>
                     {/* PROFILE BUTTON */}
                     <Tooltip title="Edit Profile">
                         <IconButton
+                            aria-label="Edit profile"
+                            disabled={!profileLoaded}
                             onClick={() => setProfileDialogOpen(true)}
                             sx={{
                                 borderRadius: 2,
@@ -248,17 +221,18 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 <Divider />
 
                 {/* MENU */}
-                <Box sx={{ p: 1.2 }}>
+                <List component="nav" aria-label="Main navigation" sx={{ p: 1.2 }}>
                     {menuItems.map((item) => {
-                        const active = location.pathname === item.path;
+                        const active = location.pathname === item.path || (location.pathname === "/" && item.path === "/todo");
 
                         return (
-                            <Box
-                                key={item.label}
-                                onClick={() => {
-                                    navigate(item.path);
-                                    setMenuOpen(false);
-                                }}
+                            <ListItemButton
+                                key={item.path}
+                                component={RouterLink}
+                                to={item.path}
+                                selected={active}
+                                aria-current={active ? "page" : undefined}
+                                onClick={() => setMenuOpen(false)}
                                 sx={{
                                     display: "flex",
                                     alignItems: "center",
@@ -296,12 +270,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                                 >
                                     {item.label}
                                 </Typography>
-                            </Box>
+                            </ListItemButton>
                         );
                     })}
-                </Box>
+                </List>
             </SwipeableDrawer>
-            <Container sx={{ mt: 0, mb: 1 , padding: 0 }}>{children}</Container>
+            <Container component="main" sx={{ mt: 0, mb: 1, padding: 0 }}>{children}</Container>
 
             {/* PROFILE DIALOG */}
             <ProfileDialog

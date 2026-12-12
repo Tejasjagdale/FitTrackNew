@@ -7,13 +7,10 @@ import {
   Stack,
   TextField,
   Button,
-  MenuItem,
-  Box,
-  Typography
+  MenuItem
 } from "@mui/material"
 
 import { ProfileData } from "../../data/progressTypes"
-import { useAppTheme } from "../../theme/ThemeContext"
 
 interface ProfileDialogProps {
   open: boolean
@@ -30,8 +27,6 @@ export function ProfileDialog({
 }: ProfileDialogProps) {
 
   const [form, setForm] = useState<ProfileData>(initial)
-
-  const { theme, setTheme } = useAppTheme()
 
   /* sync initial data */
   useEffect(() => {
@@ -65,17 +60,6 @@ export function ProfileDialog({
         [key]: parsed
       }))
     }
-
-  const handleThemeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newTheme = e.target.value as any
-
-    setForm(prev => ({
-      ...prev,
-      theme: newTheme
-    }))
-
-    setTheme(newTheme)
-  }
 
   const handleSubmit = () => {
     onSave(form)
@@ -140,24 +124,6 @@ export function ProfileDialog({
             fullWidth
             helperText="Auto-calculated from height & goal weight"
           />
-
-          <Box pt={1}>
-            <Typography variant="subtitle2" gutterBottom>
-              App Theme
-            </Typography>
-
-            <TextField
-              select
-              value={form.theme || theme}
-              onChange={handleThemeChange}
-              fullWidth
-            >
-              <MenuItem value="apple">Apple Liquid Glass</MenuItem>
-              <MenuItem value="jarvis">AI Jarvis</MenuItem>
-              <MenuItem value="pokemon">Pokemon</MenuItem>
-              <MenuItem value="cherry">Cherry Blossom</MenuItem>
-            </TextField>
-          </Box>
 
         </Stack>
       </DialogContent>

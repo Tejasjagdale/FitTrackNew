@@ -1,7 +1,7 @@
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Capacitor } from "@capacitor/core";
 import { Routine, Todo } from "../types/todoModels";
-import { nowIST, todayISTString } from "../utils/istTime";
+import { todayISTString } from "../utils/istTime";
 
 /* =========================================================
    PLATFORM GUARD
@@ -51,29 +51,27 @@ const todayStr = () => todayISTString();
 const parseTime = (dateStr: string, time?: string | null) => {
   if (!time) return null;
 
-  const d = new Date(dateStr + "T00:00:00+05:30");
-
-  const match = time.match(/(\d+):(\d+)\s*(AM|PM)?/i);
+  const match = time.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
   if (!match) return null;
 
   let hour = Number(match[1]);
   const minute = Number(match[2]);
   const ampm = match[3];
 
+  if (minute > 59 || (ampm ? hour < 1 || hour > 12 : hour > 23)) return null;
+
   if (ampm) {
     if (ampm.toUpperCase() === "PM" && hour < 12) hour += 12;
     if (ampm.toUpperCase() === "AM" && hour === 12) hour = 0;
   }
 
-  d.setHours(hour, minute, 0, 0);
-
-  return d;
+  const hours = String(hour).padStart(2, "0");
+  const minutes = String(minute).padStart(2, "0");
+  return new Date(dateStr + "T" + hours + ":" + minutes + ":00+05:30");
 };
 
 const minutesBefore = (date: Date, min: number) => {
-  const d = new Date(date);
-  d.setMinutes(d.getMinutes() - min);
-  return d;
+  return new Date(date.getTime() - min * 60_000);
 };
 
 /* ================= CLEAR ALL ================= */
@@ -110,7 +108,7 @@ export async function scheduleRoutineNotifications(routines: Routine[]) {
 
     const notifyAt = minutesBefore(target, 5);
 
-    if (notifyAt.getTime() < nowIST().getTime()) return;
+    if (notifyAt.getTime() < Date.now()) return;
 
     notifications.push({
       id:
@@ -165,7 +163,7 @@ export async function scheduleTodoNotifications(todos: Todo[]) {
       Number(t.id.replace(/\D/g, "").slice(0, 6)) ||
       Math.floor(Math.random() * 999999);
 
-    if (midnight.getTime() > nowIST().getTime()) {
+    if (midnight.getTime() > Date.now()) {
       notifications.push({
         id: baseId + 100000,
 
@@ -185,7 +183,7 @@ export async function scheduleTodoNotifications(todos: Todo[]) {
       });
     }
 
-    if (ninePM.getTime() > nowIST().getTime()) {
+    if (ninePM.getTime() > Date.now()) {
       notifications.push({
         id: baseId + 200000,
 
@@ -214,6 +212,8 @@ export async function scheduleTodoNotifications(todos: Todo[]) {
 
 /* ================= MASTER SCHEDULER ================= */
 
+let notificationQueue = Promise.resolve();
+
 export async function rescheduleAllNotifications(
   routines: Routine[],
   todos: Todo[]
@@ -221,8 +221,12 @@ export async function rescheduleAllNotifications(
 
   if (!isNative()) return;
 
-  await clearAllNotifications();
+  const update = notificationQueue.then(async () => {
+    await clearAllNotifications();
+    await scheduleRoutineNotifications(routines);
+    await scheduleTodoNotifications(todos);
+  });
 
-  await scheduleRoutineNotifications(routines);
-  await scheduleTodoNotifications(todos);
+  notificationQueue = update.catch(() => {});
+  await update;
 }

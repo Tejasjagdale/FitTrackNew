@@ -1,7 +1,5 @@
 // src/components/progress/progressTypes.ts
 
-export type AppTheme = "apple" | "jarvis" | "pokemon" | "cherry"
-
 export interface ProfileData {
   name?: string
   age?: number
@@ -9,7 +7,6 @@ export interface ProfileData {
   heightCm?: number
   goalWeight?: number
   targetBMI?: number
-  theme?: AppTheme
 }
 
 export interface MeasurementsEntry {

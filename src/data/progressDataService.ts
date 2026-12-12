@@ -37,7 +37,12 @@ export async function loadProgressData(): Promise<any> {
 
   try {
     const remote = await github.fetchProgressData()
-    inMemoryProgress = remote
+    if (remote?.profile && Object.prototype.hasOwnProperty.call(remote.profile, 'theme')) {
+      const { theme: _legacyTheme, ...profile } = remote.profile
+      inMemoryProgress = { ...remote, profile }
+    } else {
+      inMemoryProgress = remote
+    }
     return inMemoryProgress
   } catch (err) {
     console.error('❌ Failed to load progressData.json from GitHub:')

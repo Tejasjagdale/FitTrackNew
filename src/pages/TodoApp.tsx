@@ -46,20 +46,19 @@ import GroupModal from "../components/todoComponents/GroupModal";
 
 import { useTodoStore } from "../components/hooks/useTodoStore";
 import { buildTodoPriorityLists } from "../engine/todoPriorityEngine";
-import { buildRoutinePriorityLists } from "../engine/routinePriorityEngine";
+import { buildRoutinePriorityLists, recalcStreak } from "../engine/routinePriorityEngine";
 import DashboardView from "../components/todoComponents/DashboardView";
-import { rescheduleAllNotifications } from "../engine/notificationService";
 import GroupListView from "../components/todoComponents/GroupListView";
 import { nowIST } from "../utils/istTime";
 import TodoTabs from "../components/todoComponents/TodoTabs";
-import { calculateStreak } from "../utils/streakUtils";
-import { text } from "stream/consumers";
 
 export default function TodoApp() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const {
     loading,
+    loadError,
+    retryLoad,
     routines,
     todos,
     groups,
@@ -71,7 +70,6 @@ export default function TodoApp() {
     todayStr
   } = useTodoStore();
 
-  const hasLoadedRef = useRef(false);
   const initialSnapshotRef = useRef<string>("");
 
   const { urgentTodos, normalTodos } = buildTodoPriorityLists(todos);
@@ -84,6 +82,7 @@ export default function TodoApp() {
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState(false);
+  const [syncError, setSyncError] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [groupFilter, setGroupFilter] = useState<string[]>([]);
   const [search, setSearch] = useState("");
@@ -91,13 +90,14 @@ export default function TodoApp() {
 
   const updateRoutineHistory = (routineId: string, history: string[]) => {
 
-    const streak = calculateStreak(history);
+    const streak = recalcStreak(history);
 
     const nextRoutines = routines.map(r =>
       r.id === routineId
         ? {
           ...r,
           history,
+          completedToday: history.includes(todayStr) ? todayStr : null,
           streak
         }
         : r
@@ -110,14 +110,14 @@ export default function TodoApp() {
   useEffect(() => {
     if (loading) return;
 
-    if (!initialSnapshotRef.current) {
+    if (!loadError && !initialSnapshotRef.current) {
       initialSnapshotRef.current = JSON.stringify({
         routines,
         todos,
         groups
       });
     }
-  }, [loading]);
+  }, [loading, loadError]);
 
   /* ================= DIRTY DETECTOR ================= */
 
@@ -131,11 +131,11 @@ export default function TodoApp() {
     });
 
     setIsDirty(current !== initialSnapshotRef.current);
-  }, [routines, todos, groups]);
+  }, [routines, todos, groups, isSyncing]);
 
   /* ================= ANALYTICS ================= */
 
-  const filteredTodos = normalTodos.filter(t => {
+  const filteredTodos = [...urgentTodos, ...normalTodos].filter(t => {
     const groupMatch = groupFilter.length
       ? t.groupIds?.some((id: string) => groupFilter.includes(id))
       : true;
@@ -147,7 +147,7 @@ export default function TodoApp() {
     return groupMatch && searchMatch;
   });
 
-  const filteredRoutines = laterRoutines.filter(r => {
+  const filteredRoutines = [...next3Hours, ...laterRoutines].filter(r => {
     const groupMatch = groupFilter.length
       ? r.groupIds?.some((id: string) => groupFilter.includes(id))
       : true;
@@ -159,13 +159,6 @@ export default function TodoApp() {
     return groupMatch && searchMatch;
   });
 
-  useEffect(() => {
-    if (!hasLoadedRef.current) {
-      hasLoadedRef.current = true;
-      return;
-    }
-    rescheduleAllNotifications(routines, todos);
-  }, [routines, todos]);
 
   /* ================= HELPERS ================= */
 
@@ -187,7 +180,7 @@ export default function TodoApp() {
   const getTimeLeftLabel = (deadline: string | null) => {
     if (!deadline) return "";
 
-    const now = nowIST();
+    const now = new Date();
     const end = new Date(deadline + "T23:59:59+05:30");
 
     let diff = Math.floor((end.getTime() - now.getTime()) / 60000);
@@ -425,7 +418,7 @@ export default function TodoApp() {
         groups={groups}
         groupIds={t.groupIds}
 
-        isOverdue={!isDone && (t as any).isOverdue}
+        isOverdue={!isDone && Boolean(t.deadline && t.deadline < todayStr)}
 
         onToggle={() => toggleTodo(t)}
 
@@ -457,6 +450,16 @@ export default function TodoApp() {
 
     setTab(next);
   };
+
+  if (loadError) {
+    return (
+      <Container maxWidth="sm" sx={{ py: 3 }}>
+        <Alert severity="error" action={<Button color="inherit" onClick={retryLoad}>Retry</Button>}>
+          Couldn't load tasks. Check your connection and GitHub configuration.
+        </Alert>
+      </Container>
+    );
+  }
 
   if (loading) {
     return <Container
@@ -507,19 +510,24 @@ export default function TodoApp() {
               <CheckCircleRoundedIcon sx={{ fontSize: 18 }} />
             )
           }
+          disabled={isSyncing}
           onClick={async () => {
 
             if (isSyncing) return;
 
             setIsSyncing(true);
 
-            await handleSync();
-
-            initialSnapshotRef.current = JSON.stringify({ routines, todos, groups });
-            setIsDirty(false);
-            setSyncSuccess(true);
-
-            setTimeout(() => setIsSyncing(false), 800);
+            setSyncError(false);
+            try {
+              await handleSync();
+              initialSnapshotRef.current = JSON.stringify({ routines, todos, groups });
+              setSyncSuccess(true);
+            } catch (error) {
+              console.error("Failed to sync tasks", error);
+              setSyncError(true);
+            } finally {
+              setIsSyncing(false);
+            }
           }}
           sx={{
             px: 2.4,
@@ -1219,6 +1227,12 @@ export default function TodoApp() {
           setGroupModalOpen(false);
         }}
       />
+
+      <Snackbar open={syncError} autoHideDuration={6000} onClose={() => setSyncError(false)}>
+        <Alert severity="error" onClose={() => setSyncError(false)}>
+          Sync failed. Your edits are still available on this screen.
+        </Alert>
+      </Snackbar>
 
       <Snackbar
         open={syncSuccess}

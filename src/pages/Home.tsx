@@ -1,281 +1,95 @@
-import React, { useEffect, useState } from 'react'
-import {
-  Container,
-  Typography,
-  Box,
-  Grid,
-  Card,
-  CardContent,
-  Button,
-  Stack
-} from '@mui/material'
-import FitnessCenterIcon from '@mui/icons-material/FitnessCenter'
-import ShowChartIcon from '@mui/icons-material/ShowChart'
-import TodayIcon from '@mui/icons-material/Today'
+import { Box, Button, Card, CardActionArea, CardContent, Container, Stack, Typography } from '@mui/material'
+import { alpha } from '@mui/material/styles'
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import ChecklistIcon from '@mui/icons-material/Checklist'
-import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment'
+import FitnessCenterIcon from '@mui/icons-material/FitnessCenter'
 import FormatQuoteIcon from '@mui/icons-material/FormatQuote'
-import { useNavigate } from 'react-router-dom'
-import { loadTodoData, getTodoData } from '../data/todoDataService'
+import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment'
+import PlaylistPlayIcon from '@mui/icons-material/PlaylistPlay'
+import ShowChartIcon from '@mui/icons-material/ShowChart'
+import { Link } from 'react-router-dom'
 import { QUOTES } from '../data/quotes'
+import { todayISTString } from '../utils/istTime'
 
+const shortcuts = [
+  { title: 'Playlists', detail: 'Organize your workout routines', path: '/workout-playlist', Icon: PlaylistPlayIcon },
+  { title: 'Progress', detail: 'Review your training and measurements', path: '/progress', Icon: ShowChartIcon },
+  { title: 'Diet & nutrition', detail: 'Log meals, calories and macros', path: '/diet', Icon: LocalFireDepartmentIcon },
+  { title: 'Workout variants', detail: 'Build and customize your workouts', path: '/variant', Icon: FitnessCenterIcon }
+]
 
 export default function Home() {
-  const navigate = useNavigate()
-  const [quote, setQuote] = useState<{ text: string; author: string } | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function load() {
-      try {
-        await loadTodoData()
-
-        if (cancelled) return
-
-        const db = getTodoData()
-      } catch (err) {
-        console.error('Failed to initialize:', err)
-      }
-    }
-
-    load()
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-
-    const today = new Date()
-
-    const start = new Date(today.getFullYear(), 0, 0)
-    const diff = today.getTime() - start.getTime()
-
-    const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24))
-
-    const seed = today.getFullYear()
-
-    const index = (dayOfYear * 17 + seed) % QUOTES.length
-
-    setQuote(QUOTES[index])
-
-  }, [])
+  const dayIndex = Math.floor(Date.parse(todayISTString()) / 86_400_000)
+  const quote = QUOTES[(dayIndex * 17) % QUOTES.length]
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-
-      {/* Daily Motivational Quote */}
-      {quote && (
-        <Card
-          sx={{
-            mb: 5,
-            background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%)',
-            border: '2px solid rgba(102, 126, 234, 0.3)',
-            borderRadius: 2
-          }}
+    <Container maxWidth="md" sx={{ py: { xs: 3, sm: 5 } }}>
+      <Stack spacing={{ xs: 3, sm: 4 }}>
+        <Box
+          component="section"
+          sx={theme => ({
+            p: { xs: 3, sm: 5 },
+            borderRadius: 4,
+            border: '1px solid',
+            borderColor: 'divider',
+            backgroundColor: 'background.paper',
+            backgroundImage: 'radial-gradient(ellipse at top right, ' + alpha(theme.palette.primary.main, 0.24) + ', transparent 72%)'
+          })}
         >
-          <CardContent sx={{ py: 2, px: 2 }}>
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-              <FormatQuoteIcon sx={{ fontSize: 32, color: '#667eea', opacity: 0.6, mt: 0.5, flexShrink: 0 }} />
-              <Box>
-                <Typography
-                  variant="body1"
-                  sx={{
-                    fontStyle: 'italic',
-                    fontWeight: 500,
-                    mb: 1.5,
-                    color: 'text.primary',
-                    lineHeight: 1.6
-                  }}
-                >
-                  "{quote.text}"
-                </Typography>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontWeight: 600,
-                    color: '#667eea'
-                  }}
-                >
-                  — {quote.author}
-                </Typography>
-              </Box>
+          <Typography component="h1" variant="h3" fontWeight={800} letterSpacing="-0.04em">
+            Your fitness dashboard
+          </Typography>
+          <Typography color="text.secondary" sx={{ mt: 1.5, mb: 3 }}>
+            Plan your training, keep up with daily routines, and track your progress.
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+            <Button component={Link} to="/today" variant="contained" startIcon={<FitnessCenterIcon />}>
+              Today's workout
+            </Button>
+            <Button component={Link} to="/todo" variant="outlined" startIcon={<ChecklistIcon />}>
+              Tasks & routines
+            </Button>
+          </Stack>
+        </Box>
+
+        <Box component="section" aria-labelledby="tracking-tools">
+          <Typography id="tracking-tools" component="h2" variant="h6" fontWeight={700} sx={{ mb: 1.5 }}>
+            Tracking tools
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 1.5 }}>
+            {shortcuts.map(({ title, detail, path, Icon }) => (
+              <Card key={path} variant="outlined" sx={{ borderRadius: 3 }}>
+                <CardActionArea component={Link} to={path} sx={{ height: '100%' }}>
+                  <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 88 }}>
+                    <Box sx={theme => ({
+                      display: 'grid', placeItems: 'center', flexShrink: 0, width: 44, height: 44,
+                      borderRadius: 2, color: 'primary.main',
+                      bgcolor: alpha(theme.palette.primary.main, 0.12)
+                    })}>
+                      <Icon />
+                    </Box>
+                    <Box sx={{ flex: 1 }}>
+                      <Typography component="h3" fontWeight={700}>{title}</Typography>
+                      <Typography variant="body2" color="text.secondary">{detail}</Typography>
+                    </Box>
+                    <ArrowForwardIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                  </CardContent>
+                </CardActionArea>
+              </Card>
+            ))}
+          </Box>
+        </Box>
+
+        {quote && (
+          <Stack direction="row" spacing={1.5} sx={{ px: 2, py: 1, color: 'text.secondary' }}>
+            <FormatQuoteIcon color="primary" />
+            <Box component="blockquote" sx={{ m: 0 }}>
+              <Typography>{quote.text}</Typography>
+              <Typography variant="caption" component="cite">{quote.author}</Typography>
             </Box>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Main Features Grid */}
-      <Box>
-        <Typography variant="subtitle2" color="text.primary" sx={{ fontWeight: 'bold', mb: 2.5, opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-          Features
-        </Typography>
-        <Grid container spacing={2}>
-
-          <Grid item xs={12} sm={6} md={3}>
-            <Card
-              sx={{
-                cursor: 'pointer',
-                height: '100%',
-                transition: 'all 0.3s',
-                background:
-                  'linear-gradient(135deg, rgba(255, 152, 0, 0.1) 0%, rgba(255, 87, 34, 0.1) 100%)',
-                border: '1px solid rgba(255, 152, 0, 0.2)',
-                '&:hover': {
-                  transform: 'translateY(-8px)',
-                  boxShadow: '0 12px 24px rgba(255, 152, 0, 0.15)',
-                  borderColor: 'rgba(255, 152, 0, 0.4)',
-                },
-              }}
-              onClick={() => navigate('/diet')}
-            >
-              <CardContent sx={{ textAlign: 'center', py: 3 }}>
-                <LocalFireDepartmentIcon
-                  sx={{
-                    fontSize: 40,
-                    mb: 1.5,
-                    color: '#ff9800',
-                  }}
-                />
-
-                <Typography
-                  variant="subtitle2"
-                  sx={{ fontWeight: 'bold', mb: 0.5 }}
-                >
-                  Diet & Nutrition
-                </Typography>
-
-                <Typography variant="caption" color="textSecondary">
-                  Track calories & macros
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-
-
-
-
-          {/* Playlists */}
-          <Grid item xs={12} sm={6} md={3}>
-            <Card
-              sx={{
-                cursor: 'pointer',
-                height: '100%',
-                transition: 'all 0.3s',
-                background: 'linear-gradient(135deg, rgba(255, 107, 107, 0.1) 0%, rgba(255, 193, 7, 0.1) 100%)',
-                border: '1px solid rgba(255, 107, 107, 0.2)',
-                '&:hover': {
-                  transform: 'translateY(-8px)',
-                  boxShadow: '0 12px 24px rgba(255, 107, 107, 0.15)',
-                  borderColor: 'rgba(255, 107, 107, 0.4)'
-                }
-              }}
-              onClick={() => navigate('/workout-playlist')}
-            >
-              <CardContent sx={{ textAlign: 'center', py: 3 }}>
-                <TodayIcon sx={{ fontSize: 40, mb: 1.5, color: '#ff6b6b' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 0.5 }}>
-                  Playlists
-                </Typography>
-                <Typography variant="caption" color="textSecondary">
-                  Organize workout routines
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          {/* Progress Dashboard */}
-          <Grid item xs={12} sm={6} md={3}>
-            <Card
-              sx={{
-                cursor: 'pointer',
-                height: '100%',
-                transition: 'all 0.3s',
-                background: 'linear-gradient(135deg, rgba(76, 175, 80, 0.1) 0%, rgba(56, 142, 60, 0.1) 100%)',
-                border: '1px solid rgba(76, 175, 80, 0.2)',
-                '&:hover': {
-                  transform: 'translateY(-8px)',
-                  boxShadow: '0 12px 24px rgba(76, 175, 80, 0.15)',
-                  borderColor: 'rgba(76, 175, 80, 0.4)'
-                }
-              }}
-              onClick={() => navigate('/progress')}
-            >
-              <CardContent sx={{ textAlign: 'center', py: 3 }}>
-                <ShowChartIcon sx={{ fontSize: 40, mb: 1.5, color: '#4caf50' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 0.5 }}>
-                  Progress
-                </Typography>
-                <Typography variant="caption" color="textSecondary">
-                  Track your improvement
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          <Grid item xs={12} sm={6} md={3}>
-            <Card
-              sx={{
-                cursor: 'pointer',
-                height: '100%',
-                transition: 'all 0.3s',
-                background: 'linear-gradient(135deg, rgba(33, 150, 243, 0.1) 0%, rgba(3, 169, 244, 0.1) 100%)',
-                border: '1px solid rgba(33, 150, 243, 0.2)',
-                '&:hover': {
-                  transform: 'translateY(-8px)',
-                  boxShadow: '0 12px 24px rgba(33, 150, 243, 0.15)',
-                  borderColor: 'rgba(33, 150, 243, 0.4)'
-                }
-              }}
-              onClick={() => navigate('/todo')}
-            >
-              <CardContent sx={{ textAlign: 'center', py: 3 }}>
-                <ChecklistIcon sx={{ fontSize: 40, mb: 1.5, color: '#2196f3' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 0.5 }}>
-                  Manage Tasks
-                </Typography>
-                <Typography variant="caption" color="textSecondary">
-                  Check off your to-dos
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-
-
-
-          {/* Workout Variants */}
-          <Grid item xs={12} sm={6} md={3}>
-            <Card
-              sx={{
-                cursor: 'pointer',
-                height: '100%',
-                transition: 'all 0.3s',
-                background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%)',
-                border: '1px solid rgba(102, 126, 234, 0.2)',
-                '&:hover': {
-                  transform: 'translateY(-8px)',
-                  boxShadow: '0 12px 24px rgba(102, 126, 234, 0.15)',
-                  borderColor: 'rgba(102, 126, 234, 0.4)'
-                }
-              }}
-              onClick={() => navigate('/variant')}
-            >
-              <CardContent sx={{ textAlign: 'center', py: 3 }}>
-                <FitnessCenterIcon sx={{ fontSize: 40, mb: 1.5, color: '#667eea' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 0.5 }}>
-                  Workout Variants
-                </Typography>
-                <Typography variant="caption" color="textSecondary">
-                  Create & customize exercises
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-
-        </Grid>
-      </Box>
+          </Stack>
+        )}
+      </Stack>
     </Container>
   )
 }

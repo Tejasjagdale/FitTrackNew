@@ -1,5 +1,5 @@
 import { Todo } from "../types/todoModels";
-import { nowIST } from "../utils/istTime";
+import { todayISTString } from "../utils/istTime";
 
 export interface TodoPriorityResult {
   urgentTodos: Todo[];
@@ -10,10 +10,10 @@ export interface TodoPriorityResult {
 
 const getDaysLeft = (deadline: string) => {
 
-  const now = nowIST();
-  const end = new Date(deadline + "T23:59:59+05:30");
+  const today = Date.parse(todayISTString());
+  const end = Date.parse(deadline);
 
-  const diffMs = end.getTime() - now.getTime();
+  const diffMs = end - today;
 
   return Math.floor(diffMs / (1000 * 60 * 60 * 24));
 };
@@ -40,7 +40,6 @@ export function buildTodoPriorityLists(
 
     /* 🔥 OVERDUE OR <=2 DAYS */
     if (daysLeft <= 2) {
-      (todo as any).isOverdue = daysLeft < 0;
       urgent.push(todo);
     } else {
       normal.push(todo);
@@ -48,7 +47,7 @@ export function buildTodoPriorityLists(
   });
 
   const sortByDeadline = (a: Todo, b: Todo) => {
-    if (!a.deadline) return 1;
+    if (!a.deadline) return b.deadline ? 1 : 0;
     if (!b.deadline) return -1;
 
     return new Date(a.deadline + "T00:00:00+05:30").getTime() -

@@ -61,8 +61,10 @@ export function buildRoutinePriorityLists(
   });
 
   const sortByTime = (a: Routine, b: Routine) => {
-    const ta = parseRoutineTime(a.completeByTime!).getTime();
-    const tb = parseRoutineTime(b.completeByTime!).getTime();
+    if (!a.completeByTime) return b.completeByTime ? 1 : 0;
+    if (!b.completeByTime) return -1;
+    const ta = parseRoutineTime(a.completeByTime).getTime();
+    const tb = parseRoutineTime(b.completeByTime).getTime();
     return ta - tb;
   };
 
@@ -109,9 +111,9 @@ export function recalcStreak(history: string[]): Streak {
   }
 
   const today = todayISTString();
-  const last = history[history.length - 1];
+  const last = dates[dates.length - 1];
 
-  current = last === today ? temp : 0;
+  current = last.getTime() === Date.parse(today + "T00:00:00+05:30") ? temp : 0;
 
   return { current, longest };
 }

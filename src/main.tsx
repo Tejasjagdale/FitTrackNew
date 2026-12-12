@@ -8,8 +8,8 @@ import App from "./App"
 import { StatusBar, Style } from "@capacitor/status-bar"
 import { Capacitor } from "@capacitor/core"
 
-import { AppThemeProvider } from "./theme/ThemeContext"
-import { loadProgressData } from "./data/progressDataService"
+import { ThemeProvider } from "@mui/material/styles"
+import { glassTheme } from "./theme/glassTheme"
 
 /* Android StatusBar setup */
 if (Capacitor.getPlatform() === "android") {
@@ -17,26 +17,12 @@ if (Capacitor.getPlatform() === "android") {
   StatusBar.setStyle({ style: Style.Dark })
 }
 
-async function start() {
-
-  let theme : "apple" | "jarvis" | "pokemon" | "cherry" | undefined = "apple"
-
-  try {
-    const data = await loadProgressData()
-    theme = data?.profile?.theme || "apple"
-  } catch {
-    console.warn("Failed to load theme, using default")
-  }
-
-  createRoot(document.getElementById("root") as HTMLElement).render(
-    <React.StrictMode>
-      <AppThemeProvider initialTheme={theme}>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </AppThemeProvider>
-    </React.StrictMode>
-  )
-}
-
-start()
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <ThemeProvider theme={glassTheme}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ThemeProvider>
+  </React.StrictMode>
+)
