@@ -22,7 +22,7 @@ import type { Group, Routine, Todo } from '../types/todoModels'
 import { routineTime } from '../utils/istTime'
 
 const TodoMonthCalendar = lazy(() => import('../components/todoComponents/TodoMonthCalendar'))
-const RoutineMonthCalendar = lazy(() => import('../components/todoComponents/RoutineMonthCalendar'))
+const RoutineHeatmap = lazy(() => import('../components/todoComponents/RoutineHeatmap'))
 
 type Editor = { mode: 'todo' | 'routine'; item: Todo | Routine | null }
 const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
@@ -57,8 +57,6 @@ export default function TodoApp() {
   const [tab, setTab] = useState(0)
   const [showTaskCalendar, setShowTaskCalendar] = useState(false)
   const [showRoutineCalendar, setShowRoutineCalendar] = useState(false)
-  const [calendarRoutineId, setCalendarRoutineId] = useState('')
-  const calendarRoutine = routines.find(routine => routine.id === calendarRoutineId) ?? routines[0]
   const [editor, setEditor] = useState<Editor | null>(null)
   const [groupModalOpen, setGroupModalOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -193,17 +191,11 @@ export default function TodoApp() {
             {!showTaskCalendar && dueTasks.length > 5 && <Button onClick={() => { setSearch(''); setSelectedGroups([]); changeTab(1) }}>See all tasks</Button>}
             <ItemList title="Routines left today" empty={routines.length ? 'All routines complete for today.' : 'Add a routine to get started.'}
               action={<CalendarToggle section="Routines" active={showRoutineCalendar} onClick={() => setShowRoutineCalendar(value => !value)} />}
-              calendar={showRoutineCalendar ? calendarRoutine ? <Paper sx={{ p: 1.5 }}>
-                <TextField select fullWidth label="Routine" value={calendarRoutine.id} onChange={e => setCalendarRoutineId(e.target.value)} sx={{ mb: 1 }}>
-                  {routines.map(routine => <MenuItem key={routine.id} value={routine.id}>{routine.title}</MenuItem>)}
-                </TextField>
+              calendar={showRoutineCalendar ? <Paper sx={{ p: 1.5 }}>
                 <Suspense fallback={<Skeleton variant="rounded" height={140} />}>
-                  <RoutineMonthCalendar key={calendarRoutine.id} routine={calendarRoutine} onToggleDate={date => {
-                    const history = calendarRoutine.history ?? []
-                    updateRoutineHistory(calendarRoutine.id, history.includes(date) ? history.filter(day => day !== date) : [...history, date])
-                  }} />
+                  <RoutineHeatmap routines={routines} />
                 </Suspense>
-              </Paper> : <Paper sx={{ p: 2 }}>Add a routine to view its calendar.</Paper> : undefined}>
+              </Paper> : undefined}>
               {showRoutineCalendar ? [] : openRoutines.slice(0, 5).map(routineRow)}
             </ItemList>
             {!showRoutineCalendar && openRoutines.length > 5 && <Button onClick={() => { setSearch(''); setSelectedGroups([]); changeTab(2) }}>See all routines</Button>}

@@ -4,7 +4,6 @@ import { Alert, Box, Button, IconButton, Snackbar, Stack, Tooltip } from '@mui/m
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ChecklistRounded from '@mui/icons-material/ChecklistRounded'
 import FitnessCenterRounded from '@mui/icons-material/FitnessCenterRounded'
-import RestaurantRounded from '@mui/icons-material/RestaurantRounded'
 import ShowChartRounded from '@mui/icons-material/ShowChartRounded'
 import AccountCircleOutlined from '@mui/icons-material/AccountCircleOutlined'
 import { ProfileDialog } from './progressComponents/ProfileDialog'
@@ -19,7 +18,6 @@ const destinations = [
   { to: '/todo', label: 'Planner', Icon: ChecklistRounded, paths: ['/todo'] },
   { to: '/progress', label: 'Body', Icon: ShowChartRounded, paths: ['/progress'] },
   { to: '/today', label: 'Workouts', Icon: FitnessCenterRounded, paths: trainingPaths },
-  { to: '/diet', label: 'Meals', Icon: RestaurantRounded, paths: ['/diet'] },
 ]
 
 export default function Layout({ children }: { children: ReactNode }) {

@@ -201,7 +201,7 @@ body {
 
 .fit-dock {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   max-width: 660px;
   margin: 8px auto 0;
@@ -303,10 +303,9 @@ body {
   html { scroll-padding-bottom: calc(var(--fit-dock-height) + 12px); }
 
   .fit-shell {
-    --fit-side: 16px;
     width: auto;
-    margin-left: max(var(--fit-side), env(safe-area-inset-left));
-    margin-right: max(var(--fit-side), env(safe-area-inset-right));
+    margin-left: max(8px, env(safe-area-inset-left));
+    margin-right: max(8px, env(safe-area-inset-right));
   }
 
   .fit-masthead {

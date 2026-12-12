@@ -6,6 +6,8 @@ export interface ProfileData {
   gender?: string
   heightCm?: number
   goalWeight?: number
+  bodyGoalMode?: "gain" | "fat-loss"
+  bodyGoalStartWeight?: number
   targetBMI?: number
 }
 

@@ -10,7 +10,6 @@ const ProgressPage = lazy(() => import('./pages/ProgressPage'))
 const TodayWorkout = lazy(() => import('./pages/TodayWorkout'))
 const ExerciseDatabasePage = lazy(() => import('./pages/ExerciseDatabasePage'))
 const TodoApp = lazy(() => import('./pages/TodoApp'))
-const NutritionTracker = lazy(() => import('./pages/NutritionTracker'))
 
 export default function App() {
 
@@ -25,7 +24,7 @@ export default function App() {
           <Route path="/today" element={<TodayWorkout />} />
           <Route path="/workout-playlist" element={<WorkoutPlaylist />} />
           <Route path="/progress" element={<ProgressPage />} />
-          <Route path="/diet" element={<NutritionTracker />} />
+          <Route path="/diet" element={<Navigate replace to="/progress?view=meals" />} />
           <Route path="/exercise-database" element={<ExerciseDatabasePage />} />
           <Route path="*" element={<Navigate replace to="/todo" />} />
         </Routes>

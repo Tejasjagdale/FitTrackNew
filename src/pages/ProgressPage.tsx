@@ -14,10 +14,10 @@ import {
   Tabs,
   TextField,
   MenuItem,
-  ButtonBase,
-  Accordion,
-  AccordionSummary,
-  AccordionDetails
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions
 } from '@mui/material'
 
 import {
@@ -47,11 +47,14 @@ import { AddMeasurementDialog } from '../components/progressComponents/AddMeasur
 import { MetricChartCard } from '../components/progressComponents/MetricChartCard'
 import MonitorWeightOutlined from '@mui/icons-material/MonitorWeightOutlined'
 import StraightenRounded from '@mui/icons-material/StraightenRounded'
-import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded'
-import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
 
-const WorkoutProgressTracking = lazy(() => import('../components/progressComponents/WorkoutProgressTracking'))
+const NutritionTracker = lazy(() => import('./NutritionTracker'))
 const ProgressHistoryGrid = lazy(() => import('../components/progressComponents/ProgressHistoryGrid'))
+
+import { useSearchParams } from 'react-router-dom'
+import MacroBreakdown from '../components/progressComponents/MacroBreakdown'
+import BodyGoalCard from '../components/progressComponents/BodyGoalCard'
+import HistoryRounded from '@mui/icons-material/HistoryRounded'
 
 const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const readableDate = (date: string) => {
@@ -79,9 +82,14 @@ export default function ProgressDashboardPage() {
 
 
   const [selectedGraph, setSelectedGraph] = useState('weight')
-  const [section, setSection] = useState('trends')
-  const [historyType, setHistoryType] = useState<'weight' | 'measurements'>('weight')
-  const [visibleEntries, setVisibleEntries] = useState(8)
+  const [params, setParams] = useSearchParams()
+  const section = params.get('view') === 'meals' ? 'meals' : 'overview'
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [nutrition, setNutrition] = useState<ProgressDataFile['nutritionTracker']>({})
+  function selectSection(view: string) {
+    setNutrition(getProgressData().nutritionTracker ?? {})
+    setParams(view === 'meals' ? { view } : {})
+  }
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -103,6 +111,7 @@ export default function ProgressDashboardPage() {
         setDailyWeight(data.dailyWeight || {})
         setMeasurements(data.measurements || {})
         setWorkouts(data.workouts || [])
+        setNutrition(data.nutritionTracker ?? {})
       } catch (err) {
         if (!cancelled) {
           setLoadError(err instanceof Error ? err.message : 'Failed to load progress data.')
@@ -154,7 +163,13 @@ export default function ProgressDashboardPage() {
   const latestMeasurement = measurementDates.at(-1)
   const previousWeight = dailyPoints.at(-2)
   const change = latestDaily && previousWeight ? Number((latestDaily.weight - previousWeight.weight).toFixed(1)) : undefined
-  const historyDates = (historyType === 'weight' ? dailyPoints.map(point => point.date) : measurementDates).slice().reverse()
+  const lastMealDay = Object.keys(nutrition).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort().at(-1)
+  const measurementHighlights = measurementKeys.map(key => {
+    const entries = measurementDates.map(date => measurements[date][key as keyof MeasurementsEntry]).filter((v): v is number => Number.isFinite(v))
+    const value = entries.at(-1)!
+    const previous = entries.at(-2)
+    return { key, value, delta: previous == null ? undefined : Number((value - previous).toFixed(1)) }
+  }).sort((a, b) => Number(b.key === 'waist') - Number(a.key === 'waist')).slice(0, 3)
 
   function openEntry(type: 'weight' | 'measurements', date?: string) {
     if (type === 'weight') {
@@ -175,6 +190,12 @@ export default function ProgressDashboardPage() {
           </Alert>
         ) : (
           <>
+            <Tabs aria-label="Body views" variant="fullWidth" value={section} onChange={(_, value) => selectSection(value)}
+              sx={{ bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'divider' }}>
+              <Tab label="Overview" value="overview" />
+              <Tab label="Meals" value="meals" />
+            </Tabs>
+            {section === 'meals' ? <Suspense fallback={<Skeleton variant="rounded" height={160} />}><NutritionTracker /></Suspense> : <>
             <Paper sx={{
               p: { xs: 2, sm: 3 },
               borderRadius: 2,
@@ -182,7 +203,7 @@ export default function ProgressDashboardPage() {
             }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
                 <Typography variant="body2" color="text.secondary">Latest weight</Typography>
-                <SyncStatus source={progressSync} />
+                <Stack direction="row" alignItems="center" gap={.5}><SyncStatus source={progressSync} /><Button size="small" startIcon={<HistoryRounded />} onClick={() => setHistoryOpen(true)}>History</Button></Stack>
               </Stack>
               <Stack direction="row" alignItems="baseline" spacing={1} sx={{ my: 0.5 }}>
                 <Typography sx={{ fontSize: 'clamp(2.65rem, 11vw, 4.5rem)', fontWeight: 800, lineHeight: 1.07, letterSpacing: '-.06em' }}>
@@ -208,14 +229,19 @@ export default function ProgressDashboardPage() {
               </Typography>}
             </Paper>
 
-            <Tabs aria-label="Progress views" variant="fullWidth" value={section} onChange={(_, value) => setSection(value)}
-              sx={{ bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'divider' }}>
-              <Tab label="Trends" value="trends" />
-              <Tab label="Entries" value="entries" />
-              <Tab label="Workouts" value="workouts" />
-            </Tabs>
+            <BodyGoalCard points={dailyPoints} profile={profile} onSave={goal => {
+              const next = { ...getProgressData().profile, ...goal }
+              setProfile(next)
+              updateProgress({ profile: next })
+            }} />
 
-            {section === 'trends' && (
+            {measurementHighlights.length > 0 && <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1 }}>
+              {measurementHighlights.map(({ key, value, delta }) => <Paper key={key} sx={{ p: 1.2, borderRadius: '12px' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{metricLabel(key)}</Typography>
+                <Typography fontWeight={800}>{value} {metricUnit(key)}</Typography>
+                {delta != null && <Typography variant="caption" color="primary.light">{delta > 0 ? '+' : ''}{delta.toFixed(1)} vs last</Typography>}
+              </Paper>)}
+            </Box>}
               <Stack spacing={1.5}>
                 <TextField select fullWidth label="Trend metric" value={selectedGraph} onChange={e => setSelectedGraph(e.target.value)}>
                   {['weight', ...measurementKeys].map(key => <MenuItem key={key} value={key}>{metricLabel(key)}</MenuItem>)}
@@ -230,45 +256,12 @@ export default function ProgressDashboardPage() {
                   </Paper>
                 )}
               </Stack>
-            )}
-
-            {section === 'entries' && (
-              <Stack spacing={1.5}>
-                <TextField select fullWidth label="Entry type" value={historyType} onChange={e => {
-                  setHistoryType(e.target.value === 'weight' ? 'weight' : 'measurements')
-                  setVisibleEntries(8)
-                }}>
-                  <MenuItem value="weight">Weight</MenuItem>
-                  <MenuItem value="measurements">Measurements</MenuItem>
-                </TextField>
-                <Paper sx={{ overflow: 'hidden' }}>
-                  {!historyDates.length && <Typography sx={{ p: 2 }} color="text.secondary">No entries yet.</Typography>}
-                  {historyDates.slice(0, visibleEntries).map(date => (
-                    <ButtonBase key={date} onClick={() => openEntry(historyType, date)} sx={{
-                      display: 'flex', justifyContent: 'space-between', textAlign: 'left', gap: 1, width: '100%', p: 1.5,
-                      minHeight: 60, borderBottom: '1px solid', borderColor: 'divider'
-                    }}>
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography fontWeight={700}>{readableDate(date)}</Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          {historyType === 'weight' ? dailyWeight[date] + ' kg' :
-                            Object.entries(measurements[date]).filter(([, value]) => Number.isFinite(value)).slice(0, 2)
-                              .map(([key, value]) => metricLabel(key) + ' ' + value + ' ' + metricUnit(key)).join(' ? ') || 'Measurements'}
-                        </Typography>
-                      </Box>
-                      <ChevronRightRounded color="action" />
-                    </ButtonBase>
-                  ))}
-                </Paper>
-                {visibleEntries < historyDates.length && <Button onClick={() => setVisibleEntries(count => count + 8)}>Show older entries</Button>}
-              </Stack>
-            )}
-
-            {section === 'workouts' && <Suspense fallback={<Skeleton variant="rounded" height={120} />}><WorkoutProgressTracking workouts={workouts} /></Suspense>}
-
-            <Accordion disableGutters TransitionProps={{ unmountOnExit: true }}>
-              <AccordionSummary expandIcon={<ExpandMoreRounded />}>Full history and table editing</AccordionSummary>
-              <AccordionDetails>
+            <MacroBreakdown totals={lastMealDay ? nutrition[lastMealDay] : undefined}
+              date={lastMealDay ? readableDate(lastMealDay) : undefined} onOpenMeals={() => selectSection('meals')} />
+            </>}
+            <Dialog className="fit-form-dialog" open={historyOpen} onClose={() => setHistoryOpen(false)} fullWidth maxWidth="lg">
+              <DialogTitle>Body log history</DialogTitle>
+              <DialogContent>
                 <Suspense fallback={<Skeleton variant="rounded" height={140} />}><ProgressHistoryGrid dailyWeight={dailyWeight} measurements={measurements} workouts={workouts}
                   onUpdateWeight={updateWeight} onUpdateMeasurement={updateMeasurement}
                   onUpdateWorkout={(index, updated) => {
@@ -278,8 +271,9 @@ export default function ProgressDashboardPage() {
                     updateProgress({ workouts: next })
                   }}
                 /></Suspense>
-              </AccordionDetails>
-            </Accordion>
+              </DialogContent>
+              <DialogActions><Button onClick={() => setHistoryOpen(false)}>Close</Button></DialogActions>
+            </Dialog>
           </>
         )}
       </Stack>

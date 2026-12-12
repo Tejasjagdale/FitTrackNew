@@ -1,233 +1,122 @@
-import {
-  Box,
-  Stack,
-  Typography,
-  IconButton,
-  useTheme,
-  Chip
-} from "@mui/material";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
-import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import { useMemo, useState } from "react";
-import { Routine } from "../../types/todoModels";
+﻿import { Box, Stack, Typography, IconButton } from '@mui/material'
+import { alpha } from '@mui/material/styles'
+import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded'
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded'
+import { useMemo, useState } from 'react'
+import type { Routine } from '../../types/todoModels'
+import { nowIST, todayISTString } from '../../utils/istTime'
 
-/* ========================= */
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const monthFormat = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' })
+const colors = ['#8194aa', '#eeb377', '#8fdfea', '#7be6b7']
 
-const toDateStr = (d: Date) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
-
-function buildData(routines: Routine[], year: number, month: number) {
-  const map: Record<string, number> = {};
-
-  routines.forEach(r => {
-    (r.history ?? []).forEach(date => {
-      map[date] = (map[date] ?? 0) + 1;
-    });
-  });
-
-  const total = routines.length || 1;
-
-  const firstDay = new Date(year, month, 1);
-  const start = firstDay.getDay();
-  const days = new Date(year, month + 1, 0).getDate();
-
-  const cells: any[] = [];
-
-  for (let i = 0; i < start; i++) cells.push({});
-
-  for (let d = 1; d <= days; d++) {
-    const date = new Date(year, month, d);
-    const str = toDateStr(date);
-
-    const count = map[str] ?? 0;
-    const percent = count / total;
-
-    let level = 0;
-    if (percent === 0) level = 0;
-    else if (percent < 0.33) level = 1;
-    else if (percent < 0.66) level = 2;
-    else level = 3;
-
-    cells.push({ day: d, count, level });
-  }
-
-  while (cells.length % 7 !== 0) cells.push({});
-  return cells;
+function completionLevel(percent: number) {
+  return percent === 0 ? 0 : percent < 50 ? 1 : percent < 100 ? 2 : 3
 }
 
-/* ========================= */
+export default function RoutineCalendarGrid({ routines }: { routines: Routine[] }) {
+  const today = todayISTString()
+  const [cursor, setCursor] = useState(nowIST)
+  const [selectedDate, setSelectedDate] = useState(today)
+  const year = cursor.getFullYear()
+  const month = cursor.getMonth()
+  const firstDay = new Date(year, month, 1).getDay()
+  const days = new Date(year, month + 1, 0).getDate()
 
-export default function RoutineCalendarGrid({
-  routines
-}: {
-  routines: Routine[];
-}) {
-  const theme = useTheme();
-  const now = new Date();
+  const history = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const routine of routines) {
+      const dates = new Set(routine.history ?? [])
+      if (routine.completedToday) dates.add(routine.completedToday)
+      for (const date of dates) {
+        const titles = map.get(date) ?? []
+        titles.push(routine.title)
+        map.set(date, titles)
+      }
+    }
+    return map
+  }, [routines])
 
-  const [cursor, setCursor] = useState({
-    year: now.getFullYear(),
-    month: now.getMonth()
-  });
-
-  const cells = useMemo(
-    () => buildData(routines, cursor.year, cursor.month),
-    [routines, cursor]
-  );
-
-  const monthLabel = new Date(cursor.year, cursor.month).toLocaleString(
-    "en-IN",
-    { month: "long", year: "numeric" }
-  );
-
-  const goPrev = () => {
-    setCursor(p => {
-      const m = p.month - 1;
-      if (m < 0) return { year: p.year - 1, month: 11 };
-      return { year: p.year, month: m };
-    });
-  };
-
-  const goNext = () => {
-    setCursor(p => {
-      const m = p.month + 1;
-      if (m > 11) return { year: p.year + 1, month: 0 };
-      return { year: p.year, month: m };
-    });
-  };
-
-  /* 🔥 color only on badge */
-  const getBadgeColor = (level: number) => {
-    if (level === 0) return theme.palette.grey[700];
-    if (level === 1) return theme.palette.error.main;
-    if (level === 2) return theme.palette.primary.main;
-    return theme.palette.success.main;
-  };
-
-  const weekday = ["S", "M", "T", "W", "T", "F", "S"];
+  const prefix = year + '-' + String(month + 1).padStart(2, '0') + '-'
+  const cells = Array.from({ length: days }, (_, i) => {
+    const date = prefix + String(i + 1).padStart(2, '0')
+    const done = history.get(date)?.length ?? 0
+    return { date, day: i + 1, done, percent: routines.length ? Math.round(100 * done / routines.length) : 0 }
+  })
+  const elapsed = cells.filter(cell => cell.date <= today)
+  const target = elapsed.length * routines.length
+  const doneTotal = elapsed.reduce((total, cell) => total + cell.done, 0)
+  const monthPercent = target ? Math.round(100 * doneTotal / target) : null
+  const selected = cells.find(cell => cell.date === selectedDate)
 
   return (
-    <Stack spacing={1.2}>
-
-      {/* HEADER */}
-      <Stack direction="row" justifyContent="space-between">
-        <IconButton size="small" onClick={goPrev}>
-          <ChevronLeftIcon />
-        </IconButton>
-
-        <Typography fontWeight={700} fontSize={13}>
-          {monthLabel}
-        </Typography>
-
-        <IconButton size="small" onClick={goNext}>
-          <ChevronRightIcon />
-        </IconButton>
+    <Stack spacing={1.5}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+        <Box>
+          <Typography component="h3" fontWeight={800}>{monthFormat.format(cursor)}</Typography>
+          <Typography variant="caption" color="text.secondary">Routine completion</Typography>
+        </Box>
+        <Stack direction="row">
+          <IconButton aria-label="Previous month" sx={{ width: 44, height: 44 }} onClick={() => setCursor(new Date(year, month - 1, 1))}>
+            <ChevronLeftRounded />
+          </IconButton>
+          <IconButton aria-label="Next month" sx={{ width: 44, height: 44 }} onClick={() => setCursor(new Date(year, month + 1, 1))}>
+            <ChevronRightRounded />
+          </IconButton>
+        </Stack>
       </Stack>
 
-      {/* WEEK */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: "repeat(7,1fr)",
-          gap: 4
-        }}
-      >
-        {weekday.map(w => (
-          <Typography
-            key={w}
-            sx={{ fontSize: 10, opacity: 0.5, textAlign: "center" }}
-          >
-            {w}
+      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ p: 1.25, borderRadius: '12px',
+        border: '1px solid rgba(143,223,234,.24)', bgcolor: 'rgba(143,223,234,.075)' }}>
+        <Typography fontWeight={800} variant="h5" color="primary.light">{monthPercent == null ? '—' : monthPercent + '%'}</Typography>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="body2" fontWeight={700}>Monthly completion</Typography>
+          <Typography variant="caption" color="text.secondary">
+            {target ? doneTotal + ' of ' + target + ' check-ins · current routine list' : 'No elapsed days with routines'}
           </Typography>
-        ))}
-      </Box>
+        </Box>
+      </Stack>
 
-      {/* GRID */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: "repeat(7,1fr)",
-          border: `1px solid ${theme.palette.divider}`,
-          borderRadius: 2,
-          overflow: "hidden"
-        }}
-      >
-        {cells.map((c, i) => {
-          if (!c.day) {
-            return (
-              <Box
-                key={i}
-                sx={{
-                  height: 70,
-                  borderRight: "1px solid rgba(255,255,255,0.05)",
-                  borderBottom: "1px solid rgba(255,255,255,0.05)"
-                }}
-              />
-            );
-          }
-
-          const color = getBadgeColor(c.level);
-
-          return (
-            <Box
-              key={i}
-              sx={{
-                height: 70,
-                p: 0.8,
-                borderRight: (i + 1) % 7 !== 0
-                  ? `1px solid ${theme.palette.divider}`
-                  : "none",
-                borderBottom:
-                  i < cells.length - 7
-                    ? `1px solid ${theme.palette.divider}`
-                    : "none",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-                backgroundColor: `${color}22`
-              }}
-            >
-              {/* DATE BADGE */}
-              <Box
-                sx={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: "50%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  background: `${color}66`,
-                  // color: color,
-                  border: `1px solid ${color}55`,
-
-                }}
-              >
-                {c.day}
-              </Box>
-
-              {/* COUNT */}
-              {c.count > 0 && (
-                <Typography
-                  fontSize={11}
-                  sx={{
-                    alignSelf: "flex-end",
-                    fontWeight: 600,
-                    opacity: 0.85
-                  }}
-                >
-                 {c.count}
-                </Typography>
-              )}
-            </Box>
-          );
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: .5 }}>
+        {weekdays.map(day => <Typography key={day} variant="caption" color="text.secondary" textAlign="center">{day}</Typography>)}
+        {Array.from({ length: firstDay }, (_, i) => <Box key={'empty-' + i} />)}
+        {cells.map(cell => {
+          const future = cell.date > today
+          const color = colors[completionLevel(cell.percent)]
+          const active = selectedDate === cell.date
+          return <Box key={cell.date} component="button" type="button" disabled={future}
+            aria-current={cell.date === today ? 'date' : undefined}
+            aria-pressed={active}
+            aria-label={cell.date + (future ? ', upcoming' : ', ' + cell.done + ' of ' + routines.length + ' routines complete')}
+            onClick={() => setSelectedDate(cell.date)}
+            sx={{
+              display: 'grid', alignContent: 'center', justifyItems: 'center', minWidth: 0, minHeight: 48, p: .25,
+              fontFamily: 'inherit', borderRadius: '8px', cursor: future ? 'default' : 'pointer',
+              border: '1px solid', borderColor: active ? color : alpha(color, cell.date === today ? .6 : .17),
+              color: future ? 'text.secondary' : 'text.primary', bgcolor: alpha(color, future ? .025 : active ? .20 : .095),
+              '&:focus-visible': { outline: '2px solid #8fdfea', outlineOffset: -2 }
+            }}>
+            <Typography component="span" sx={{ fontSize: '.8rem', fontWeight: 750 }}>{cell.day}</Typography>
+            {!future && routines.length > 0 && <Typography component="span" sx={{ fontSize: '.67rem', color, fontWeight: 800 }}>{cell.percent}%</Typography>}
+          </Box>
         })}
       </Box>
+
+      <Stack direction="row" flexWrap="wrap" gap={1}>
+        {['0%', '1–49%', '50–99%', '100%'].map((label, i) => (
+          <Stack key={label} direction="row" alignItems="center" gap={.45}>
+            <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: colors[i] }} />
+            <Typography variant="caption" color="text.secondary">{label}</Typography>
+          </Stack>
+        ))}
+      </Stack>
+
+      {selected && <Box sx={{ pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Typography variant="body2" fontWeight={750}>{selected.day} {monthFormat.format(cursor)} · {selected.done}/{routines.length} done</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+          {history.get(selected.date)?.join(', ') || 'No routines checked off.'}
+        </Typography>
+      </Box>}
     </Stack>
-  );
+  )
 }

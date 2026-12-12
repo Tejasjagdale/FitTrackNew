@@ -1,5 +1,13 @@
 import { createTheme } from "@mui/material/styles";
 
+const dropdownSurface = {
+  background: 'rgba(20, 33, 52, .98)',
+  backdropFilter: 'blur(8px)',
+  color: '#f2f7ff',
+  border: '1px solid rgba(151, 197, 228, .22)',
+  boxShadow: '0 10px 28px rgba(0, 0, 0, .4)'
+}
+
 export const glassTheme = createTheme({
   palette: {
     mode: "dark",
@@ -29,6 +37,8 @@ export const glassTheme = createTheme({
   },
 
   components: {
+    MuiMenu: { styleOverrides: { paper: dropdownSurface } },
+    MuiAutocomplete: { styleOverrides: { paper: dropdownSurface } },
 
     /* GLOBAL SURFACE STYLE */
     MuiPaper: {
@@ -94,7 +104,7 @@ export const glassTheme = createTheme({
       styleOverrides: {
         root: {
 
-          background: "rgba(255,255,255,0.05)",
+          background: "#17243a",
 
           "& fieldset": {
             borderColor: "rgba(255,255,255,0.15)"
