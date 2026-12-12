@@ -1,22 +1,33 @@
+import SyncStatus from '../components/SyncStatus'
 // src/pages/ProgressDashboardPage.tsx
-import React, { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
   Container,
   Box,
   Typography,
   Stack,
   Button,
-  Grid,
-  useTheme
+  Alert,
+  Paper,
+  Skeleton,
+  Tab,
+  Tabs,
+  TextField,
+  MenuItem,
+  ButtonBase,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails
 } from '@mui/material'
 
 import {
   loadProgressData,
+  getProgressData,
+  progressSync,
   setProgressData,
   syncProgressToGitHub
 } from '../data/progressDataService'
 
-import { isGitHubConfigured } from '../data/githubService'
 
 import {
   ProfileData,
@@ -28,38 +39,37 @@ import {
 
 import {
   sortedDates,
-  computeBMI,
-  getTodayIndia
+  computeBMI
 } from '../data/progressUtils'
 
 import { AddWeightDialog } from '../components/progressComponents/AddWeightDialog'
 import { AddMeasurementDialog } from '../components/progressComponents/AddMeasurementDialog'
 import { MetricChartCard } from '../components/progressComponents/MetricChartCard'
-import { TrendStatsCards } from '../components/progressComponents/TrendStatsCards'
-import { GraphSelector } from '../components/progressComponents/GraphSelector'
-import WorkoutProgressTracking from '../components/progressComponents/WorkoutProgressTracking'
-import ProgressHistoryGrid from '../components/progressComponents/ProgressHistoryGrid'
-import Snackbar from "@mui/material/Snackbar"
-import Alert from "@mui/material/Alert"
-import isEqual from 'lodash.isequal'
+import MonitorWeightOutlined from '@mui/icons-material/MonitorWeightOutlined'
+import StraightenRounded from '@mui/icons-material/StraightenRounded'
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded'
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
 
+const WorkoutProgressTracking = lazy(() => import('../components/progressComponents/WorkoutProgressTracking'))
+const ProgressHistoryGrid = lazy(() => import('../components/progressComponents/ProgressHistoryGrid'))
 
-/* ---------------------------------------
-   HELPER
----------------------------------------- */
-function daysBetween(d1: Date, d2: Date) {
-  return Math.floor((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24))
+const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const readableDate = (date: string) => {
+  const parsed = new Date(date)
+  return Number.isNaN(parsed.getTime()) ? date : dateLabel.format(parsed)
 }
+const metricLabel = (key: string) => ({
+  weight: 'Weight', bodyFat: 'Body fat', fatFreeMass: 'Fat-free mass'
+}[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, char => char.toUpperCase()))
+const metricUnit = (key: string) => key === 'bodyFat' ? '%' : ['weight', 'fatFreeMass'].includes(key) ? 'kg' : 'in'
+
 
 export default function ProgressDashboardPage() {
-  const theme = useTheme();
   const [profile, setProfile] = useState<ProfileData>({})
   const [dailyWeight, setDailyWeight] = useState<Record<string, number>>({})
-  const [meals, setMeals] = useState<any>()
   const [measurements, setMeasurements] =
     useState<Record<string, MeasurementsEntry>>({})
   const [workouts, setWorkouts] = useState<WorkoutLogEntry[]>([])
-  const [nutritionTracker, setNutritionTracker] = useState<any>()
   const [weightDialogOpen, setWeightDialogOpen] = useState(false)
   const [editingWeightDate, setEditingWeightDate] = useState<string | undefined>()
 
@@ -68,29 +78,13 @@ export default function ProgressDashboardPage() {
     useState<string | undefined>()
 
 
-  const [selectedGraph, setSelectedGraph] = useState('none')
+  const [selectedGraph, setSelectedGraph] = useState('weight')
+  const [section, setSection] = useState('trends')
+  const [historyType, setHistoryType] = useState<'weight' | 'measurements'>('weight')
+  const [visibleEntries, setVisibleEntries] = useState(8)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-
-  // Popup control flags (Weight + Measurement only)
-  const [weightPopupShown, setWeightPopupShown] = useState(false)
-  const [measurementPopupShown, setMeasurementPopupShown] = useState(false)
-
-  // Health popup should trigger once per page load if needed
-  const [healthPopupAttempted, setHealthPopupAttempted] = useState(false)
-
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [syncMessage, setSyncMessage] = useState<string | null>(null)
-  const [syncError, setSyncError] = useState<string | null>(null)
-  const [initialSnapshot, setInitialSnapshot] = useState<string>("")
-  const [isDirty, setIsDirty] = useState(false)
-
-  const [snackbarOpen, setSnackbarOpen] = useState(false)
-  const [snackbarMsg, setSnackbarMsg] = useState("")
-  const [snackbarType, setSnackbarType] = useState<"success" | "error">("success")
-
-  const hasGitHubToken = isGitHubConfigured()
-
 
   /* ---------------------------------------
      LOAD PROGRESS DATA
@@ -109,8 +103,6 @@ export default function ProgressDashboardPage() {
         setDailyWeight(data.dailyWeight || {})
         setMeasurements(data.measurements || {})
         setWorkouts(data.workouts || [])
-        setNutritionTracker(data.nutritionTracker || {})
-        setMeals(data.meals || [])
       } catch (err) {
         if (!cancelled) {
           setLoadError(err instanceof Error ? err.message : 'Failed to load progress data.')
@@ -122,76 +114,24 @@ export default function ProgressDashboardPage() {
 
     run()
     return () => { cancelled = true }
-  }, [])
+  }, [loadAttempt])
 
+  function updateProgress(patch: Partial<ProgressDataFile>) {
+    setProgressData({ ...getProgressData(), ...patch })
+    void syncProgressToGitHub().catch(() => {})
+  }
 
+  function updateWeight(date: string, weight: number) {
+    const next = { ...getProgressData().dailyWeight, [date]: weight }
+    setDailyWeight(next)
+    updateProgress({ dailyWeight: next })
+  }
 
-  /* ---------------------------------------
-     AUTO POPUPS (IST LOGIC)
-  ---------------------------------------- */
-  useEffect(() => {
-    if (loading) return
-
-    const today = getTodayIndia()
-    const hasTodayWeight = dailyWeight[today] !== undefined
-
-    // -------------------------------
-    // STEP 1 — Always ask for weight if missing
-    // -------------------------------
-    if (!hasTodayWeight && !weightPopupShown) {
-      setWeightDialogOpen(true)
-      setWeightPopupShown(true)
-      return
-    }
-
-    // -------------------------------
-    // STEP 2 — Measurements prompt (once per load)
-    // -------------------------------
-    if (hasTodayWeight && !measurementPopupShown) {
-      const measurementDatesSorted = sortedDates(measurements)
-      const lastMeasurementDate =
-        measurementDatesSorted[measurementDatesSorted.length - 1]
-
-      if (!lastMeasurementDate) {
-        setMeasurementDialogOpen(true)
-        setMeasurementPopupShown(true)
-        return
-      }
-
-      const diff = daysBetween(
-        new Date(lastMeasurementDate + 'T00:00:00+05:30'),
-        new Date(today + 'T00:00:00+05:30')
-      )
-
-      if (diff >= 10) {
-        setMeasurementDialogOpen(true)
-        setMeasurementPopupShown(true)
-        return
-      }
-    }
-
-  }, [
-    loading,
-    dailyWeight,
-    measurements,
-    weightPopupShown,
-    measurementPopupShown,
-    healthPopupAttempted
-  ])
-
-
-  useEffect(() => {
-
-    const current = JSON.stringify({
-      profile,
-      dailyWeight,
-      measurements,
-      workouts,
-    })
-
-    setIsDirty(!isEqual(current, initialSnapshot))
-
-  }, [profile, dailyWeight, measurements, workouts, initialSnapshot])
+  function updateMeasurement(date: string, entry: MeasurementsEntry) {
+    const next = { ...getProgressData().measurements, [date]: entry }
+    setMeasurements(next)
+    updateProgress({ measurements: next })
+  }
   /* ---------------------------------------
      DERIVED VALUES
   ---------------------------------------- */
@@ -204,280 +144,145 @@ export default function ProgressDashboardPage() {
     , [dailyWeight, profile.heightCm])
 
   const latestDaily = dailyPoints.at(-1)
-  const firstDaily = dailyPoints[0]
-
   const measurementDates = sortedDates(measurements)
-  const sampleMeasurement =
-    measurementDates.length ? measurements[measurementDates[0]] : {}
+  const measurementKeys = [...new Set(measurementDates.flatMap(date => Object.keys(measurements[date])))]
+    .filter(key => measurementDates.some(date => Number.isFinite(measurements[date][key as keyof MeasurementsEntry])))
+  const chartPoints = selectedGraph === 'weight'
+    ? dailyPoints.map(({ date, weight }) => ({ date, value: weight }))
+    : measurementDates.map(date => ({ date, value: measurements[date][selectedGraph as keyof MeasurementsEntry] }))
+      .filter(point => Number.isFinite(point.value))
+  const latestMeasurement = measurementDates.at(-1)
+  const previousWeight = dailyPoints.at(-2)
+  const change = latestDaily && previousWeight ? Number((latestDaily.weight - previousWeight.weight).toFixed(1)) : undefined
+  const historyDates = (historyType === 'weight' ? dailyPoints.map(point => point.date) : measurementDates).slice().reverse()
 
-  const measurementKeys = Array.from(
-    new Set(
-      measurementDates.flatMap(date =>
-        Object.keys(measurements[date] || {})
-      )
-    )
-  );
-
-
-
-  /* ---------------------------------------
-     LOADING STATE
-  ---------------------------------------- */
-
-  if (loading) {
-    return (
-      <Container sx={{ py: 4 }}>
-        <Typography variant="h6" color="text.primary" >Loading progress data…</Typography>
-      </Container>
-    )
+  function openEntry(type: 'weight' | 'measurements', date?: string) {
+    if (type === 'weight') {
+      setEditingWeightDate(date)
+      setWeightDialogOpen(true)
+    } else {
+      setEditingMeasurementDate(date)
+      setMeasurementDialogOpen(true)
+    }
   }
-
-  if (loadError) {
-    return (
-      <Container sx={{ py: 4 }}>
-        <Typography variant="h6" color="error">Failed to load progress data</Typography>
-        <Typography variant="body2" sx={{ mb: 2 }}>{loadError}</Typography>
-      </Container>
-    )
-  }
-
-
-
-  /* ---------------------------------------
-     PAGE RENDER
-  ---------------------------------------- */
 
   return (
-    <Container sx={{ py: 4 }}>
+    <Container disableGutters maxWidth="md">
+      <Stack spacing={2.5}>
+        {loading ? <Skeleton variant="rounded" height={240} /> : loadError ? (
+          <Alert severity="error" action={<Button color="inherit" onClick={() => setLoadAttempt(attempt => attempt + 1)}>Retry</Button>}>
+            {loadError}
+          </Alert>
+        ) : (
+          <>
+            <Paper sx={{
+              p: { xs: 2, sm: 3 },
+              borderRadius: 2,
+              backgroundImage: 'radial-gradient(ellipse at top right, rgba(77, 209, 215, .21), transparent 70%)'
+            }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+                <Typography variant="body2" color="text.secondary">Latest weight</Typography>
+                <SyncStatus source={progressSync} />
+              </Stack>
+              <Stack direction="row" alignItems="baseline" spacing={1} sx={{ my: 0.5 }}>
+                <Typography sx={{ fontSize: 'clamp(2.65rem, 11vw, 4.5rem)', fontWeight: 800, lineHeight: 1.07, letterSpacing: '-.06em' }}>
+                  {latestDaily ? latestDaily.weight : 'No entries'}
+                </Typography>
+                {latestDaily && <Typography color="primary.light">kg</Typography>}
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                {latestDaily ? readableDate(latestDaily.date) : 'Log your first weigh-in to start tracking.'}
+                {change != null && ' ? ' + (change > 0 ? '+' : '') + change.toFixed(1) + ' kg since last entry'}
+              </Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'max-content max-content' }, gap: 1, mt: 2 }}>
+                <Button variant="contained" startIcon={<MonitorWeightOutlined />} onClick={() => openEntry('weight')}>
+                  Log weight
+                </Button>
+                <Button variant="outlined" startIcon={<StraightenRounded />} onClick={() => openEntry('measurements')}>
+                  Measure
+                </Button>
+              </Box>
+              {latestDaily?.bmi != null && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>BMI {latestDaily.bmi.toFixed(1)}{profile.goalWeight ? ' ? Goal ' + profile.goalWeight + ' kg' : ''}</Typography>}
+              {latestMeasurement && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
+                Last measured {readableDate(latestMeasurement)}
+              </Typography>}
+            </Paper>
 
-      {/* HEADER */}
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          mb: 3,
-          flexWrap: 'wrap',
-          gap: 2
-        }}
-      >
-        <Box>
-          <Typography variant="h4" color="text.primary" sx={{ fontWeight: 700, mb: 1 }}>
-            Body Progress Dashboard
-          </Typography>
+            <Tabs aria-label="Progress views" variant="fullWidth" value={section} onChange={(_, value) => setSection(value)}
+              sx={{ bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'divider' }}>
+              <Tab label="Trends" value="trends" />
+              <Tab label="Entries" value="entries" />
+              <Tab label="Workouts" value="workouts" />
+            </Tabs>
 
-          <Typography variant="body2" color="text.secondary">
-            Track weight, BMI, measurements, and workout performance trends.
-          </Typography>
-        </Box>
-
-        <Stack direction="row" spacing={1}>
-          <Button variant="contained" onClick={() => setWeightDialogOpen(true)}>
-            Add Weight
-          </Button>
-
-          <Button variant="outlined" onClick={() => setMeasurementDialogOpen(true)}>
-            Add Measurements
-          </Button>
-
-          {hasGitHubToken && (
-            <Button
-              variant="outlined"
-              disabled={isSyncing}
-              sx={{
-                px: 2.4,
-                borderRadius: 999,
-                textTransform: "none",
-                fontWeight: 700,
-                letterSpacing: ".4px",
-                backdropFilter: "blur(12px)",
-                border: `1px solid ${theme.palette.divider}`,
-                background: theme.palette.background.paper,
-                color: theme.palette.text.primary,
-                transition: "all .2s ease",
-
-                ...(isDirty && !isSyncing && {
-                  background: theme.palette.error.main,
-                  color: theme.palette.getContrastText(theme.palette.error.main),
-                  animation: "dangerPulse 0.9s ease-in-out infinite",
-
-                  "@keyframes dangerPulse": {
-                    "0%": { boxShadow: `0 0 6px ${theme.palette.error.main}40` },
-                    "50%": { boxShadow: `0 0 20px ${theme.palette.error.main}` },
-                    "100%": { boxShadow: `0 0 6px ${theme.palette.error.main}40` }
-                  }
-                }),
-
-                ...(isSyncing && {
-                  background: theme.palette.success.main,
-                  color: theme.palette.getContrastText(theme.palette.success.main)
-                }),
-
-                "&:hover": {
-                  transform: "translateY(-1px)"
-                }
-              }}
-              onClick={() => {
-
-                if (!isDirty || isSyncing) return
-
-                setIsSyncing(true)
-
-                const payload = {
-                  profile,
-                  dailyWeight,
-                  measurements,
-                  workouts,
-                  nutritionTracker,
-                  meals,
-                }
-
-                setProgressData(payload)
-
-                syncProgressToGitHub(
-                  `Update progress - ${new Date().toLocaleString("en-IN")}`
-                )
-                  .then(() => {
-
-                    setSnackbarMsg("Progress synced successfully")
-                    setSnackbarType("success")
-                    setSnackbarOpen(true)
-
-                    const snapshot = JSON.stringify(payload)
-                    setInitialSnapshot(snapshot)
-
-                  })
-                  .catch(err => {
-
-                    setSnackbarMsg(err.message || "Sync failed")
-                    setSnackbarType("error")
-                    setSnackbarOpen(true)
-
-                  })
-                  .finally(() => setIsSyncing(false))
-
-              }}
-            >
-              {isSyncing
-                ? "Syncing..."
-                : isDirty
-                  ? "Save Changes"
-                  : "Up to date"}
-            </Button>
-          )}
-        </Stack>
-      </Box>
-
-
-
-      {/* GRAPH SELECTOR */}
-      <GraphSelector
-        selectedGraph={selectedGraph}
-        onChange={setSelectedGraph}
-        measurementKeys={measurementKeys}
-      />
-
-      {/* GRAPHS */}
-      {selectedGraph !== 'none' && (
-        <Box sx={{ mb: 4 }}>
-
-          {/* WEIGHT */}
-          {selectedGraph === 'weight' && (
-            <MetricChartCard
-              title="Weight"
-              metricKey="weight"
-              data={dailyPoints.map(p => ({ date: p.date, value: p.weight }))}
-              goalValue={profile.goalWeight}
-            />
-          )}
-
-          {/* SEE ALL */}
-          {selectedGraph === 'seeAll' && (
-            <Grid container spacing={2}>
-
-              {/* Weight */}
-              <Grid item xs={12} sm={6} md={4}>
-                <MetricChartCard
-                  title="Weight"
-                  metricKey="weight"
-                  data={dailyPoints.map(p => ({ date: p.date, value: p.weight }))}
-                  goalValue={profile.goalWeight}
-                />
-              </Grid>
-
-              {/* ALL MEASUREMENTS */}
-              {measurementKeys.map(key => (
-                <Grid item xs={12} sm={6} md={4} key={key}>
-                  <MetricChartCard
-                    title={key}
-                    metricKey={key}
-                    data={measurementDates.map(date => ({
-                      date,
-                      value: measurements[date]?.[key as keyof MeasurementsEntry]
-                    }))}
-                  />
-                </Grid>
-              ))}
-
-            </Grid>
-          )}
-
-          {/* A SINGLE MEASUREMENT SELECTED */}
-          {selectedGraph !== 'weight' &&
-            selectedGraph !== 'seeAll' &&
-            (
-              <MetricChartCard
-                title={selectedGraph}
-                metricKey={selectedGraph}
-                data={measurementDates.map(date => ({
-                  date,
-                  value: measurements[date]?.[selectedGraph as keyof MeasurementsEntry]
-                }))}
-              />
+            {section === 'trends' && (
+              <Stack spacing={1.5}>
+                <TextField select fullWidth label="Trend metric" value={selectedGraph} onChange={e => setSelectedGraph(e.target.value)}>
+                  {['weight', ...measurementKeys].map(key => <MenuItem key={key} value={key}>{metricLabel(key)}</MenuItem>)}
+                </TextField>
+                {chartPoints.length ? (
+                  <MetricChartCard key={selectedGraph} title={metricLabel(selectedGraph)} metricKey={selectedGraph}
+                    unit={metricUnit(selectedGraph)} data={chartPoints} goalValue={selectedGraph === 'weight' ? profile.goalWeight : undefined} />
+                ) : (
+                  <Paper sx={{ p: 3, textAlign: 'center' }}>
+                    <Typography fontWeight={700}>Your trend starts here</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Log an entry to see it on the chart.</Typography>
+                  </Paper>
+                )}
+              </Stack>
             )}
-        </Box>
-      )}
 
-      {/* WORKOUT TRACKING */}
-      <WorkoutProgressTracking workouts={workouts} />
+            {section === 'entries' && (
+              <Stack spacing={1.5}>
+                <TextField select fullWidth label="Entry type" value={historyType} onChange={e => {
+                  setHistoryType(e.target.value === 'weight' ? 'weight' : 'measurements')
+                  setVisibleEntries(8)
+                }}>
+                  <MenuItem value="weight">Weight</MenuItem>
+                  <MenuItem value="measurements">Measurements</MenuItem>
+                </TextField>
+                <Paper sx={{ overflow: 'hidden' }}>
+                  {!historyDates.length && <Typography sx={{ p: 2 }} color="text.secondary">No entries yet.</Typography>}
+                  {historyDates.slice(0, visibleEntries).map(date => (
+                    <ButtonBase key={date} onClick={() => openEntry(historyType, date)} sx={{
+                      display: 'flex', justifyContent: 'space-between', textAlign: 'left', gap: 1, width: '100%', p: 1.5,
+                      minHeight: 60, borderBottom: '1px solid', borderColor: 'divider'
+                    }}>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography fontWeight={700}>{readableDate(date)}</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          {historyType === 'weight' ? dailyWeight[date] + ' kg' :
+                            Object.entries(measurements[date]).filter(([, value]) => Number.isFinite(value)).slice(0, 2)
+                              .map(([key, value]) => metricLabel(key) + ' ' + value + ' ' + metricUnit(key)).join(' ? ') || 'Measurements'}
+                        </Typography>
+                      </Box>
+                      <ChevronRightRounded color="action" />
+                    </ButtonBase>
+                  ))}
+                </Paper>
+                {visibleEntries < historyDates.length && <Button onClick={() => setVisibleEntries(count => count + 8)}>Show older entries</Button>}
+              </Stack>
+            )}
 
+            {section === 'workouts' && <Suspense fallback={<Skeleton variant="rounded" height={120} />}><WorkoutProgressTracking workouts={workouts} /></Suspense>}
 
-
-      {/* TRENDS CARDS */}
-      <TrendStatsCards
-        dailyPoints={dailyPoints}
-        profile={profile}
-        measurementDates={measurementDates}
-        onEditLatestWeight={() => {
-          setEditingWeightDate(latestDaily?.date)
-          setWeightDialogOpen(true)
-        }}
-        onEditLatestMeasurement={() => {
-          setEditingMeasurementDate(measurementDates.at(-1))
-          setMeasurementDialogOpen(true)
-        }}
-      />
-
-      {/* EDITABLE GRID */}
-      <ProgressHistoryGrid
-        dailyWeight={dailyWeight}
-        measurements={measurements}
-        workouts={workouts}
-        onUpdateWeight={(date, weight) => {
-          setDailyWeight(prev => ({ ...prev, [date]: weight }))
-        }}
-        onUpdateMeasurement={(date, updated) => {
-          setMeasurements(prev => ({ ...prev, [date]: updated }))
-        }}
-        onUpdateWorkout={(index, updated) => {
-          setWorkouts(prev => {
-            const arr = [...prev]
-            arr[index] = updated
-            return arr
-          })
-        }}
-      />
-
+            <Accordion disableGutters TransitionProps={{ unmountOnExit: true }}>
+              <AccordionSummary expandIcon={<ExpandMoreRounded />}>Full history and table editing</AccordionSummary>
+              <AccordionDetails>
+                <Suspense fallback={<Skeleton variant="rounded" height={140} />}><ProgressHistoryGrid dailyWeight={dailyWeight} measurements={measurements} workouts={workouts}
+                  onUpdateWeight={updateWeight} onUpdateMeasurement={updateMeasurement}
+                  onUpdateWorkout={(index, updated) => {
+                    const next = [...(getProgressData().workouts ?? [])]
+                    next[index] = updated
+                    setWorkouts(next)
+                    updateProgress({ workouts: next })
+                  }}
+                /></Suspense>
+              </AccordionDetails>
+            </Accordion>
+          </>
+        )}
+      </Stack>
 
       {/* DIALOGS */}
       <AddWeightDialog
@@ -489,7 +294,7 @@ export default function ProgressDashboardPage() {
           setEditingWeightDate(undefined)
         }}
         onSave={(date, weight) => {
-          setDailyWeight(prev => ({ ...prev, [date]: weight }))
+          updateWeight(date, weight)
           setWeightDialogOpen(false)
           setEditingWeightDate(undefined)
         }}
@@ -504,27 +309,13 @@ export default function ProgressDashboardPage() {
           setEditingMeasurementDate(undefined)
         }}
         onSave={(date, data) => {
-          setMeasurements(prev => ({ ...prev, [date]: data }))
+          updateMeasurement(date, data)
           setMeasurementDialogOpen(false)
           setEditingMeasurementDate(undefined)
         }}
         profile={profile}
         latestWeight={latestDaily?.weight}
       />
-      <Snackbar
-        open={snackbarOpen}
-        autoHideDuration={3500}
-        onClose={() => setSnackbarOpen(false)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-      >
-        <Alert
-          severity={snackbarType}
-          variant="filled"
-          onClose={() => setSnackbarOpen(false)}
-        >
-          {snackbarMsg}
-        </Alert>
-      </Snackbar>
     </Container>
   )
 }

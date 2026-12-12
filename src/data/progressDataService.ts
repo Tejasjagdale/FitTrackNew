@@ -1,27 +1,12 @@
 // src/data/progressDataService.ts
 import { getGitHubService } from './githubService'
+import { createAutoSync } from './autoSync'
 
-/**
- * This service manages progressData.json stored in the GitHub repo root.
- * No localStorage. No static fallback. GitHub is always the source of truth.
- *
- * JSON structure expected:
- *
- * {
- *   "profile": {
- *     "name": "Tejas",
- *     "age": 25,
- *     "gender": "male",
- *     "heightCm": 176
- *   },
- *   "goals": {
- *     "targetBMI": 22
- *   },
- *   "dailyWeight": {},
- *   "measurements": {},
- *   "meals":[{name:" meal name", detail:"meal detail string"}],
- * }
- */
+export const progressSync = createAutoSync('fittrack-progress-pending', async (data, message) => {
+  const github = getGitHubService()
+  if (!github) throw new Error('GitHub not configured.')
+  await github.updateProgressData(data, message)
+})
 
 let inMemoryProgress: any = null
 
@@ -35,8 +20,15 @@ export async function loadProgressData(): Promise<any> {
     throw new Error('GitHub not configured. Cannot load progress data.')
   }
 
+  const pending = progressSync.getPending()
+  if (pending) return inMemoryProgress = pending
+
   try {
+    const before = inMemoryProgress
     const remote = await github.fetchProgressData()
+    const queued = progressSync.getPending()
+    if (queued) return inMemoryProgress = queued
+    if (inMemoryProgress !== before && inMemoryProgress) return inMemoryProgress
     if (remote?.profile && Object.prototype.hasOwnProperty.call(remote.profile, 'theme')) {
       const { theme: _legacyTheme, ...profile } = remote.profile
       inMemoryProgress = { ...remote, profile }
@@ -66,7 +58,7 @@ export function getProgressData(): any {
 
 /**
  * Modify the in-memory JSON.
- * (NOT automatically saved to GitHub until user presses Sync)
+ * Call syncProgressToGitHub to queue the new snapshot.
  */
 export function setProgressData(newData: any) {
   inMemoryProgress = newData
@@ -78,11 +70,8 @@ export function setProgressData(newData: any) {
 export async function syncProgressToGitHub(
   commitMessage = 'Update progress data'
 ) {
-  const github = getGitHubService()
-  if (!github) throw new Error('GitHub not configured.')
   if (!inMemoryProgress) throw new Error('No progress data loaded.')
-
-  await github.updateProgressData(inMemoryProgress, commitMessage)
+  await progressSync.submit(inMemoryProgress, commitMessage)
 }
 
 /**

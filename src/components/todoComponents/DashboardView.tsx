@@ -37,6 +37,13 @@ export default function DashboardView({
 
   return (
     <Stack spacing={{ xs: 2, sm: 3 }}>
+      <TodoMonthCalendar
+        todos={todos}
+        groups={groups}
+        onToggleTodo={onToggleTodo}
+        onEditTodo={onEditTodo}
+        onAddTodo={onAddTodo}
+      />
       <Paper
         sx={{
           p: { xs: 1.2, sm: 1.5 },
@@ -69,7 +76,7 @@ export default function DashboardView({
         <Stack direction="row" spacing={1} mb={2} alignItems="center">
           <InsightsIcon sx={{ opacity: .8 }} />
           <Typography fontWeight={700} variant="h5">
-            Routine Intelligence
+            Routine history
           </Typography>
         </Stack>
 
@@ -81,13 +88,7 @@ export default function DashboardView({
 
 
 
-      <TodoMonthCalendar
-        todos={todos}
-        groups={groups}
-        onToggleTodo={onToggleTodo}
-        onEditTodo={onEditTodo}
-        onAddTodo={onAddTodo}
-      />
+
 
     </Stack>
   );

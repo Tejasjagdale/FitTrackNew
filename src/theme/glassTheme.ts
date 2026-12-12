@@ -4,7 +4,7 @@ export const glassTheme = createTheme({
   palette: {
     mode: "dark",
 
-    primary: { main: "#0A84FF" },
+    primary: { main: "#8FDFEA", contrastText: "#09212D" },
     secondary: { main: "#64D2FF" },
 
     background: {
@@ -21,7 +21,7 @@ export const glassTheme = createTheme({
   },
 
   typography: {
-    fontFamily: "Inter, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
   },
 
   shape: {
@@ -34,10 +34,10 @@ export const glassTheme = createTheme({
     MuiPaper: {
       styleOverrides: {
         root: {
-          backdropFilter: "blur(18px)",
+
           background: "rgba(255,255,255,0.06)",
           border: "1px solid rgba(255,255,255,0.08)",
-          boxShadow: "0 10px 40px rgba(0,0,0,0.35)"
+          boxShadow: "0 4px 16px rgba(0,0,0,0.22)"
         }
       }
     },
@@ -45,10 +45,10 @@ export const glassTheme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          backdropFilter: "blur(18px)",
+
           background: "rgba(255,255,255,0.06)",
           border: "1px solid rgba(255,255,255,0.08)",
-          boxShadow: "0 8px 30px rgba(0,0,0,0.35)"
+          boxShadow: "0 4px 16px rgba(0,0,0,0.22)"
         }
       }
     },
@@ -62,20 +62,16 @@ export const glassTheme = createTheme({
           fontWeight: 600
         },
 
-        contained: {
-          backdropFilter: "blur(12px)",
-          background: "rgba(10,132,255,0.8)",
-          boxShadow: "0 6px 20px rgba(10,132,255,0.45)",
-
+        containedPrimary: {
+          boxShadow: "0 4px 20px rgba(100,210,235,0.17)",
           "&:hover": {
-            background: "rgba(10,132,255,0.95)",
-            boxShadow: "0 8px 30px rgba(10,132,255,0.65)"
+            boxShadow: "0 8px 28px rgba(100,210,235,0.26)"
           }
         },
 
         outlined: {
           border: "1px solid rgba(255,255,255,0.2)",
-          backdropFilter: "blur(10px)",
+
           background: "rgba(255,255,255,0.04)"
         }
       }
@@ -97,7 +93,7 @@ export const glassTheme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          backdropFilter: "blur(10px)",
+
           background: "rgba(255,255,255,0.05)",
 
           "& fieldset": {

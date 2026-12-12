@@ -126,7 +126,7 @@ export function AddMeasurementDialog({
      RENDER
   ------------------------------------------ */
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog className="fit-form-dialog" open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>
         {initial ? 'Edit Measurements' : 'Add Measurements'}
       </DialogTitle>

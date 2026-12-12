@@ -1,289 +1,139 @@
-// src/layout/Layout.tsx
-import React, { useState, useEffect } from 'react'
-import {
-    AppBar,
-    Toolbar,
-    Typography,
-    Container,
-    IconButton,
-    Tooltip,
-    Box,
-    useTheme,
-    Stack
-} from '@mui/material'
-import { Link as RouterLink } from 'react-router-dom'
-import AccountCircleIcon from '@mui/icons-material/AccountCircle'
-import List from "@mui/material/List";
-import ListItemButton from "@mui/material/ListItemButton";
-
-import SwipeableDrawer from "@mui/material/SwipeableDrawer";
-import Avatar from "@mui/material/Avatar";
-import Divider from "@mui/material/Divider";
-import { useLocation } from "react-router-dom";
-import MenuIcon from "@mui/icons-material/Menu";
-import ChecklistIcon from "@mui/icons-material/Checklist";
-import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
-import ShowChartIcon from "@mui/icons-material/ShowChart";
-import TodayIcon from "@mui/icons-material/Today";
-import FastfoodIcon from '@mui/icons-material/Fastfood';
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Alert, Box, Button, IconButton, Snackbar, Stack, Tooltip } from '@mui/material'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import ChecklistRounded from '@mui/icons-material/ChecklistRounded'
+import FitnessCenterRounded from '@mui/icons-material/FitnessCenterRounded'
+import RestaurantRounded from '@mui/icons-material/RestaurantRounded'
+import ShowChartRounded from '@mui/icons-material/ShowChartRounded'
+import AccountCircleOutlined from '@mui/icons-material/AccountCircleOutlined'
 import { ProfileDialog } from './progressComponents/ProfileDialog'
-
-import {
-    loadProgressData,
-    getProgressData,
-    setProgressData,
-    syncProgressToGitHub
-} from '../data/progressDataService'
-
-import { ProfileData, ProgressDataFile } from '../data/progressTypes'
+import { getProgressData, loadProgressData, setProgressData, syncProgressToGitHub } from '../data/progressDataService'
 import { isGitHubConfigured } from '../data/githubService'
+import { Capacitor } from '@capacitor/core'
+import type { ProfileData } from '../data/progressTypes'
 
-import HomeRoundedIcon from "@mui/icons-material/HomeRounded";
+const trainingPaths = ['/today', '/workout-playlist', '/variant', '/exercise-database']
 
+const destinations = [
+  { to: '/todo', label: 'Planner', Icon: ChecklistRounded, paths: ['/todo'] },
+  { to: '/progress', label: 'Body', Icon: ShowChartRounded, paths: ['/progress'] },
+  { to: '/today', label: 'Workouts', Icon: FitnessCenterRounded, paths: trainingPaths },
+  { to: '/diet', label: 'Meals', Icon: RestaurantRounded, paths: ['/diet'] },
+]
 
-export default function Layout({ children }: { children: React.ReactNode }) {
-    const [menuOpen, setMenuOpen] = useState(false);
-    const location = useLocation();
+export default function Layout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const [profile, setProfile] = useState<ProfileData | null>(null)
+  const [profileBusy, setProfileBusy] = useState(false)
+  const [profileError, setProfileError] = useState(false)
 
-    const menuItems = [
-        { label: "Home", icon: <HomeRoundedIcon />, path: "/home" },
-        { label: "Tasks", icon: <ChecklistIcon />, path: "/todo" },
-        { label: "Today’s workout", icon: <FitnessCenterIcon />, path: "/today" },
-        { label: "Variants", icon: <FitnessCenterIcon />, path: "/variant" },
-        { label: "Playlists", icon: <TodayIcon />, path: "/workout-playlist" },
-        { label: "Progress", icon: <ShowChartIcon />, path: "/progress" },
-        { label: "Diet", icon: <FastfoodIcon />, path: "/diet" }
-    ];
-    const [profileDialogOpen, setProfileDialogOpen] = useState(false)
-    const [profile, setProfile] = useState<ProfileData>({})
-    const [profileLoaded, setProfileLoaded] = useState(false)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
 
-    const hasGitHubToken = isGitHubConfigured()
-    const theme = useTheme();
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return
+    let cancelled = false
+    let removeListener: (() => Promise<void>) | undefined
+    const openPlanner = () => { if (!cancelled) navigate('/todo') }
+    void import('../engine/notificationService').then(async ({ plannerReminders }) => {
+      if (cancelled) return
+      const listener = await plannerReminders.addListener('openPlanner', openPlanner)
+      if (cancelled) return listener.remove()
+      removeListener = () => listener.remove()
+      if ((await plannerReminders.consumeLaunch()).openPlanner) openPlanner()
+    }).catch(error => console.error('Could not handle reminder routing', error))
 
-    /* ----------------------------------------------------------
-       LOAD progress.json (profile + all data)
-    ---------------------------------------------------------- */
-    useEffect(() => {
-        loadProgressData()
-            .then((data) => {
-                if (data) {
-                    setProfileLoaded(true)
-                    setProfile(data.profile || {})
-                }
-            })
-            .catch((err) => console.error('Failed to load profile:', err))
-    }, [])
-
-    /* ----------------------------------------------------------
-       SAVE + AUTO-SYNC TO GITHUB
-    ---------------------------------------------------------- */
-    const handleSaveProfile = async (updated: ProfileData) => {
-        if (!profileLoaded) return
-
-        const newData: ProgressDataFile = {
-            ...getProgressData(),
-            profile: updated
-        }
-
-        // Update UI immediately
-        setProfile(updated)
-
-        // Save locally
-        setProgressData(newData)
-
-        // AUTO-SYNC (only if token exists)
-        if (hasGitHubToken) {
-            try {
-                await syncProgressToGitHub(
-                    `Profile update - ${new Date().toLocaleString('en-IN')}`
-                )
-            } catch (err) {
-                console.error('GitHub Sync Failed:', err)
-            }
-        }
-
-        setProfileDialogOpen(false)
+    return () => {
+      cancelled = true
+      void removeListener?.()
     }
+  }, [navigate])
 
-    return (
-        <>
-            <AppBar
-                position="sticky"
-                sx={{
-                    background: theme.palette.background.paper,
+  async function openProfile() {
+    setProfileBusy(true)
+    setProfileError(false)
+    try {
+      let data
+      try {
+        data = getProgressData()
+      } catch {
+        data = await loadProgressData()
+      }
+      setProfile(data.profile ?? {})
+    } catch {
+      setProfileError(true)
+    } finally {
+      setProfileBusy(false)
+    }
+  }
 
-                    backdropFilter: "blur(14px)",
+  async function saveProfile(updated: ProfileData) {
+    if (profileBusy) return
+    setProfileBusy(true)
+    setProfileError(false)
+    try {
+      setProgressData({ ...getProgressData(), profile: updated })
+      await syncProgressToGitHub('Update profile')
+      setProfile(null)
+    } catch {
+      setProfileError(true)
+    } finally {
+      setProfileBusy(false)
+    }
+  }
 
-                    borderBottom: `1px solid ${theme.palette.divider}`,
+  return (
+    <div className="fit-shell">
+      <header className="fit-masthead">
+        <Link to="/todo" className="fit-brand">
+          <img src="/favicon.png" alt="" width="32" height="32" />
+          <span>FitTrack</span>
+        </Link>
+        <Tooltip title={isGitHubConfigured() ? 'Edit profile' : 'Configure GitHub to edit your profile'}>
+          <span className="fit-profile">
+            <IconButton aria-label="Edit profile" disabled={profileBusy || !isGitHubConfigured()} onClick={openProfile}>
+              <AccountCircleOutlined />
+            </IconButton>
+          </span>
+        </Tooltip>
+      </header>
 
-                    boxShadow:
-                        theme.palette.mode === "dark"
-                            ? "0 8px 30px rgba(0,0,0,0.45)"
-                            : "0 4px 12px rgba(0,0,0,0.08)"
-                }}
-            >
-                <Toolbar
-                    sx={{
-                        gap: 1,
-                        px: { xs: 1.5, sm: 2.5 },
-                        minHeight: { xs: 56, sm: 64 }
-                    }}
-                >
-                    <IconButton aria-label="Open navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
-                        <MenuIcon />
-                    </IconButton>
-                    <Stack
-                        component={RouterLink}
-                        to="/home"
-                        direction="row"
-                        spacing={1}
-                        alignItems="center"
-                        sx={{ mr: 'auto', color: 'text.primary', textDecoration: 'none' }}
-                    >
-                        <Box component="img" src="/favicon.png" alt="" sx={{ width: 28, height: 28 }} />
-                        <Typography fontWeight={800}>FitTrack</Typography>
-                    </Stack>
-                    {/* PROFILE BUTTON */}
-                    <Tooltip title="Edit Profile">
-                        <IconButton
-                            aria-label="Edit profile"
-                            disabled={!profileLoaded}
-                            onClick={() => setProfileDialogOpen(true)}
-                            sx={{
-                                borderRadius: 2,
+      <nav className="fit-dock" aria-label="Main navigation">
+        {destinations.map(({ to, label, Icon, paths }) => (
+          <Link key={to} to={to} aria-current={paths.includes(pathname) ? 'page' : undefined}>
+            <Icon aria-hidden="true" />
+            <span>{label}</span>
+          </Link>
+        ))}
+      </nav>
 
-                                border: `1px solid ${theme.palette.divider}`,
+      <Box component="main" className="fit-main" aria-label={destinations.find(item => item.paths.includes(pathname))?.label}>
+        {trainingPaths.includes(pathname) && (
+          <Stack component="nav" aria-label="Training tools" className="fit-training-nav">
+            {[
+              ['/today', 'Today'],
+              ['/workout-playlist', 'Playlists'],
+              ['/variant', 'Workout plans'],
+              ['/exercise-database', 'Exercise library']
+            ].map(([to, label]) => (
+              <Button key={to} component={NavLink} to={to} variant={pathname === to ? 'outlined' : 'text'}>
+                {label}
+              </Button>
+            ))}
+          </Stack>
+        )}
+        {children}
+      </Box>
 
-                                background: theme.palette.background.default,
-
-                                transition: "all 0.2s ease",
-
-                                "&:hover": {
-                                    background: theme.palette.action.hover
-                                }
-                            }}
-                        >
-                            <AccountCircleIcon />
-                        </IconButton>
-                    </Tooltip>
-
-
-                </Toolbar>
-            </AppBar>
-            <SwipeableDrawer
-                anchor="left"
-                open={menuOpen}
-                onOpen={() => setMenuOpen(true)}
-                onClose={() => setMenuOpen(false)}
-                disableBackdropTransition={false}
-                PaperProps={{
-                    sx: {
-                        width: 260,
-                        background: theme.palette.background.paper,
-                        borderRight: `1px solid ${theme.palette.divider}`,
-                        backdropFilter: "blur(18px)"
-                    }
-                }}
-            >
-                {/* HEADER */}
-                <Box
-                    sx={{
-                        p: 2,
-                        pb: 3,
-                        background: `linear-gradient(135deg,
-        ${theme.palette.primary.light}22,
-        ${theme.palette.primary.dark}22)`,
-                        borderBottom: `1px solid ${theme.palette.divider}`
-                    }}
-                >
-                    <Stack direction="row" spacing={1.5} alignItems="center">
-                        <Avatar
-                            sx={{
-                                bgcolor: theme.palette.primary.main,
-                                width: 36,
-                                height: 36,
-                                fontWeight: 700
-                            }}
-                        >
-                            F
-                        </Avatar>
-
-                        <Box>
-                            <Typography fontWeight={700}>FitTrack</Typography>
-                            <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                                Fitness Progress Tracker
-                            </Typography>
-                        </Box>
-                    </Stack>
-                </Box>
-
-                <Divider />
-
-                {/* MENU */}
-                <List component="nav" aria-label="Main navigation" sx={{ p: 1.2 }}>
-                    {menuItems.map((item) => {
-                        const active = location.pathname === item.path || (location.pathname === "/" && item.path === "/todo");
-
-                        return (
-                            <ListItemButton
-                                key={item.path}
-                                component={RouterLink}
-                                to={item.path}
-                                selected={active}
-                                aria-current={active ? "page" : undefined}
-                                onClick={() => setMenuOpen(false)}
-                                sx={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 1.5,
-                                    px: 1.6,
-                                    py: 1.2,
-                                    mb: 0.4,
-                                    borderRadius: 2,
-                                    cursor: "pointer",
-                                    transition: "all .2s",
-
-                                    background: active
-                                        ? `${theme.palette.primary.main}18`
-                                        : "transparent",
-
-                                    color: active
-                                        ? theme.palette.primary.main
-                                        : theme.palette.text.primary,
-
-                                    "&:hover": {
-                                        background: theme.palette.action.hover,
-                                        transform: "translateX(4px)"
-                                    }
-                                }}
-                            >
-                                <Box sx={{ color: theme.palette.primary.main }}>
-                                    {item.icon}
-                                </Box>
-
-                                <Typography
-                                    sx={{
-                                        fontWeight: active ? 600 : 500,
-                                        fontSize: 14
-                                    }}
-                                >
-                                    {item.label}
-                                </Typography>
-                            </ListItemButton>
-                        );
-                    })}
-                </List>
-            </SwipeableDrawer>
-            <Container component="main" sx={{ mt: 0, mb: 1, padding: 0 }}>{children}</Container>
-
-            {/* PROFILE DIALOG */}
-            <ProfileDialog
-                open={profileDialogOpen}
-                initial={profile}
-                onClose={() => setProfileDialogOpen(false)}
-                onSave={handleSaveProfile}
-            />
-        </>
-    )
+      {profile && <ProfileDialog open initial={profile} onClose={() => { if (!profileBusy) setProfile(null) }} onSave={saveProfile} />}
+      <Snackbar open={profileError} autoHideDuration={6000} onClose={() => setProfileError(false)}>
+        <Alert severity="error" onClose={() => setProfileError(false)}>
+          Could not load or save your profile. Check your GitHub connection and try again.
+        </Alert>
+      </Snackbar>
+    </div>
+  )
 }

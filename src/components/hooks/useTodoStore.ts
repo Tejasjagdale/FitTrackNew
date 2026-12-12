@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   loadTodoData,
+  peekTodoData,
   getTodoData,
   setTodoData,
   syncTodoToGitHub,
@@ -11,19 +12,19 @@ import { Routine, Todo, Group, TodoStatus } from "../../types/todoModels";
 
 import { recalcStreak } from "../../engine/routinePriorityEngine";
 import {
-  initNotifications,
   rescheduleAllNotifications,
 } from "../../engine/notificationService";
 import { isoNowIST, todayISTString } from "../../utils/istTime";
 
 export function useTodoStore() {
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(peekTodoData);
+  const [loading, setLoading] = useState(!initial);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
-  const [routines, setRoutines] = useState<Routine[]>([]);
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [routines, setRoutines] = useState<Routine[]>(initial?.routines ?? []);
+  const [todos, setTodos] = useState<Todo[]>(initial?.todos ?? []);
+  const [groups, setGroups] = useState<Group[]>(initial?.groups ?? []);
 
   const todayStr = todayISTString();
 
@@ -41,16 +42,11 @@ export function useTodoStore() {
         setTodos(db.todos);
         setGroups(db.groups);
 
-        void initNotifications()
-          .then(() => {
-            if (cancelled) return;
-            const latest = getTodoData();
-            return rescheduleAllNotifications(latest.routines, latest.todos);
-          })
-          .catch(error => console.error("Failed to initialize task reminders", error));
+        void rescheduleAllNotifications(db.routines, db.todos)
+          .catch(error => console.error("Failed to schedule task reminders", error));
       } catch (error) {
         console.error("Failed to load tasks", error);
-        if (!cancelled) setLoadError(true);
+        if (!cancelled && !initial) setLoadError(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -58,7 +54,7 @@ export function useTodoStore() {
 
     void load();
     return () => { cancelled = true; };
-  }, [loadAttempt]);
+  }, [initial, loadAttempt]);
 
   const retryLoad = () => {
     setLoading(true);
@@ -87,6 +83,7 @@ export function useTodoStore() {
     if (nextGroups) setGroups(nextGroups);
 
     setTodoData(updated);
+    void syncTodoToGitHub().catch(() => {});
 
     // keep notifications in sync with latest data
     void rescheduleAllNotifications(nextRoutines, nextTodos)
@@ -149,44 +146,6 @@ export function useTodoStore() {
     saveDb(routines, next);
   };
 
-  /* ================= GROUP ================= */
-
-  const addGroup = (g: Group) => {
-    saveDb(routines, todos, [...groups, g]);
-  };
-
-  /* ================= SYNC ================= */
-
-  const handleSync = async () => {
-    await syncTodoToGitHub("Manual sync");
-  };
-
-  /* ================= DASHBOARD ANALYTICS ================= */
-
-  const analytics = useMemo(() => {
-    const routineDone = routines.filter(
-      (r) => r.completedToday === todayStr,
-    ).length;
-
-    const routineTotal = routines.length;
-
-    const todoDone = todos.filter((t) => t.status === "completed").length;
-
-    const todoPending = todos.filter((t) => t.status !== "completed").length;
-
-    const todayTodos = todos.filter(
-      (t) => t.deadline === todayStr && t.status !== "completed",
-    ).length;
-
-    return {
-      routineDone,
-      routineTotal,
-      todoDone,
-      todoPending,
-      todayTodos,
-    };
-  }, [routines, todos, todayStr]);
-
   return {
     loading,
     loadError,
@@ -196,15 +155,10 @@ export function useTodoStore() {
     todos,
     groups,
 
-    analytics,
-
     toggleRoutine,
     toggleTodo,
-    addGroup,
 
     saveDb,
-    handleSync,
-    setGroups, // needed by dashboard modals
 
     todayStr,
   };

@@ -107,6 +107,8 @@ export default function NutritionPage() {
   const [meals, setMeals] = useState<string[]>([""]);
 
   const [loading, setLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  const [dataState, setDataState] = useState<"loading" | "ready" | "error">("loading");
   const [saving, setSaving] = useState(false);
 
   const [result, setResult] = useState<NutritionResult | null>(null);
@@ -133,6 +135,7 @@ export default function NutritionPage() {
       fats: value.fats,
       meals: value.meals || [],
       summary: value.summary,
+      protein_goal_met: value.protein_goal_met ?? false,
       targets: value.targets || {}
     }));
   }
@@ -144,14 +147,15 @@ export default function NutritionPage() {
 
       setSavedMeals(data.meals || []);
 
-      const weight = getLatestWeight(data.dailyWeight);
-      const t = calculateTargets(weight, data.profile.goalWeight);
-      setTargets(t);
+      const weight = getLatestWeight(data.dailyWeight ?? {});
+      const goalWeight = data.profile?.goalWeight;
+      if (weight > 0 && goalWeight > 0) setTargets(calculateTargets(weight, goalWeight));
 
       setHistoryData(prepareHistory());
+      setDataState("ready");
     };
 
-    init();
+    void init().catch(() => setDataState("error"));
   }, []);
 
   // ---------- CRUD ----------
@@ -212,6 +216,8 @@ export default function NutritionPage() {
     const updated = [...meals];
     updated[index] = value;
     setMeals(updated);
+    setResult(null);
+    setAnalysisError("");
   };
 
   const addMealInput = () => setMeals([...meals, ""]);
@@ -221,15 +227,16 @@ export default function NutritionPage() {
   const handleCalculate = async () => {
     setLoading(true);
     setResult(null);
+    setAnalysisError("");
 
     try {
-      const res = await analyzeMeals(meals, targets);
+      const res = await analyzeMeals(meals, targets?.proteinTarget);
       setResult(res);
     } catch (err) {
-      console.error(err);
+      setAnalysisError(err instanceof Error ? err.message : "Meal analysis failed. Try again.");
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   // ---------- SAVE FIX ----------
@@ -238,6 +245,7 @@ export default function NutritionPage() {
     if (!result) return;
 
     setSaving(true);
+    setAnalysisError("");
 
     try {
       const data = getProgressData();
@@ -254,7 +262,7 @@ export default function NutritionPage() {
       data.nutritionTracker[dateKey] = {
         ...result,
         targets,
-        meals,
+        meals: meals.map(meal => meal.trim()).filter(Boolean),
         timestamp: new Date().toISOString(),
       };
 
@@ -265,53 +273,35 @@ export default function NutritionPage() {
       // 🔥 REFRESH UI
       refreshHistory();
     } catch (err) {
-      console.error("Save failed:", err);
+      setAnalysisError("Could not save the meal log to GitHub. Try again.");
     }
 
     setSaving(false);
   };
 
   return (
-    <Box sx={{ p: 1, mt: 2 }}>
-      <Box maxWidth={600} mx="auto">
+    <Box>
+      <Box maxWidth={760} mx="auto">
 
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            mb: 2
-          }}
-        >
-          {/* LEFT: TITLE */}
-          <Box>
-            <Typography
-              variant="h5"
-              fontWeight={700}
-              color="text.primary"
-            >
-              Nutrition Intelligence
-            </Typography>
-
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ mt: 0.3 }}
-            >
-              Track your daily intake
-            </Typography>
-          </Box>
-
-          {/* RIGHT: BUTTON */}
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 2 }}>
+        <Button variant="contained" sx={{ flex: "1 1 150px", minHeight: 48 }} disabled={dataState !== "ready"} onClick={() => {
+          const today = getTodayKeyIST();
+          const existing = getProgressData().nutritionTracker?.[today];
+          setSelectedDate(today);
+          setMeals(existing?.meals?.length ? existing.meals : [""]);
+          setResult(existing ?? null);
+          setAnalysisError("");
+          setNutritionOpen(true);
+        }}>Log today's meals</Button>
           <Button
             variant="outlined"
-            size="small"
+            disabled={dataState !== "ready"}
             onClick={() => setSavedMealsOpen(true)}
             sx={{
               textTransform: "none",
               borderRadius: 2,
               px: 2,
-              height: 36,
+              minHeight: 48,
               borderColor: theme.palette.divider,
               color: "text.primary",
 
@@ -321,18 +311,23 @@ export default function NutritionPage() {
               }
             }}
           >
-            Meals
+            Saved meals
           </Button>
         </Box>
 
-        <NutritionHistoryDialog
+
+
+        {dataState === "loading" && <Typography color="text.secondary">Loading meal history...</Typography>}
+        {dataState === "error" && <Alert severity="error">Could not load meal history. Check your GitHub connection.</Alert>}
+        {dataState === "ready" && <NutritionHistoryDialog
           data={historyData}
           onDateClick={(day: any) => {
+            setAnalysisError("");
             setSelectedDate(day.dateStr);
 
             if (day.entry) {
               // EDIT MODE
-              setMeals(day.entry.meals || []);
+              setMeals(day.entry.meals?.length ? day.entry.meals : [""]);
               setResult(day.entry);
             } else {
               // NEW ENTRY
@@ -348,7 +343,7 @@ export default function NutritionPage() {
             setResult(day.entry);
             setNutritionOpen(true);
           }}
-        />
+        />}
 
         <Dialog
           open={savedMealsOpen}
@@ -438,8 +433,9 @@ export default function NutritionPage() {
         </Dialog>
 
         <Dialog
+          className="fit-form-dialog"
           open={nutritionOpen}
-          onClose={() => setNutritionOpen(false)}
+          onClose={() => { if (!loading && !saving) setNutritionOpen(false); }}
           fullWidth
           maxWidth="sm"
         >
@@ -457,7 +453,7 @@ export default function NutritionPage() {
               </Typography>
 
               <Button variant="contained"
-                size="small" onClick={addMealInput} sx={{ textTransform: "none", borderRadius: 2 }}>
+                size="small" disabled={loading || saving} onClick={addMealInput} sx={{ textTransform: "none", borderRadius: 2 }}>
                 + Add Meal
               </Button>
             </Box>
@@ -469,6 +465,7 @@ export default function NutritionPage() {
             {meals.map((meal, index) => (
               <Box key={index} mt={2}>
                 <Autocomplete
+                  disabled={loading || saving}
                   freeSolo
                   options={savedMeals}
                   filterOptions={(options, { inputValue }) =>
@@ -480,9 +477,9 @@ export default function NutritionPage() {
                     typeof option === "string" ? option : option.name
                   }
                   value={meal}
-                  onInputChange={(_, value) =>
-                    handleMealChange(index, value)
-                  }
+                  onInputChange={(_, value, reason) => {
+                    if (reason === "input" || reason === "clear") handleMealChange(index, value);
+                  }}
                   onChange={(_, value) => {
                     if (typeof value === "string") {
                       handleMealChange(index, value);
@@ -503,7 +500,7 @@ export default function NutritionPage() {
                     </Box>
                   )}
                   renderInput={(params) => (
-                    <TextField {...params} label={`Meal ${index + 1}`} />
+                    <TextField {...params} label={`Meal ${index + 1}`} placeholder="e.g. 150 g rice, 1 bowl dal" />
                   )}
                 />
               </Box>
@@ -514,111 +511,43 @@ export default function NutritionPage() {
             <Button
               fullWidth
               variant="contained"
+              disabled={loading || saving || !meals.some(meal => meal.trim())}
               onClick={handleCalculate}
               sx={{ mt: 2 }}
             >
-              {loading ? <CircularProgress size={24} /> : "Calculate"}
+              {loading ? <CircularProgress size={24} /> : "Estimate nutrition"}
             </Button>
 
-            {/* RESULT stays EXACTLY same */}
-            {result && targets && (
-              <Card sx={{ mt: 3 }}>
+            {analysisError && <Alert severity="error" sx={{ mt: 2 }}>{analysisError}</Alert>}
+            {result && (
+              <Card sx={{ mt: 2 }}>
                 <CardContent>
-                  {/* ---------- RESULT ---------- */}
-                  {result && targets && (
-                    <Box >
-                      <Typography fontWeight={600} mb={2}>
-                        Nutrition Summary
-                      </Typography>
-
-                      <Box
-                        sx={{
-                          display: "grid",
-                          gridTemplateColumns: "1fr auto auto",
-                          rowGap: 1.5,
-                          columnGap: 2,
-                          alignItems: "center",
-                        }}
-                      >
-                        <Typography></Typography>
-                        <Typography fontWeight={500}>Target</Typography>
-                        <Typography fontWeight={500}>Actual</Typography>
-
-                        <Typography>Calories</Typography>
-                        <Typography>{targets.targetCalories}</Typography>
-                        <Typography
-                          color={
-                            targets.goalType === "gain" ?
-                              result.calories > targets.targetCalories ?
-                                "success.main" : "error.main" :
-                              result.calories < targets.targetCalories ?
-                                "success.main" : "error.main"
-                          }
-                        >
-                          {result.calories}
-                        </Typography>
-
-                        <Typography>Protein</Typography>
-                        <Typography>{targets.proteinTarget}g</Typography>
-                        <Typography
-                          color={result.protein < targets.proteinTarget ? "error.main" : "success.main"}>
-                          {result.protein}g
-                        </Typography>
-
-                        <Typography>Carbs</Typography>
-                        <Typography>{targets.carbTarget}g</Typography>
-                        <Typography color={result.carbs < targets.carbTarget ? "error.main" : "success.main"}>{result.carbs}g</Typography>
-
-                        <Typography>Fats</Typography>
-                        <Typography>{targets.fatTarget}g</Typography>
-                        <Typography color={result.fats > targets.fatTarget ? "error.main" : "success.main"}>{result.fats}g</Typography>
+                  <Typography variant="h6">Nutrition estimate</Typography>
+                  <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 1.5, my: 2 }}>
+                    {[
+                      ["Calories", result.calories + " kcal", targets?.targetCalories],
+                      ["Protein", result.protein + " g", targets?.proteinTarget],
+                      ["Carbs", result.carbs + " g", targets?.carbTarget],
+                      ["Fat", result.fats + " g", targets?.fatTarget]
+                    ].map(([label, amount, target]) => (
+                      <Box key={label} sx={{ p: 1.5, bgcolor: "background.paper", borderRadius: 1 }}>
+                        <Typography variant="body2" color="text.secondary">{label}</Typography>
+                        <Typography fontWeight={700}>{amount}</Typography>
+                        {target != null && <Typography variant="caption" color="text.secondary">Goal {target}</Typography>}
                       </Box>
-
-                      {/* SAVE BUTTON */}
-                      <Box
-                        mt={3}
-                        sx={{
-                          display: "flex",
-                          gap: 2
-                        }}
-                      >
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          onClick={handleSaveNutrition}
-                          disabled={saving}
-                          color="success"
-                          sx={{
-                            borderRadius: 3,
-                            textTransform: "none",
-                            height: 42
-                          }}
-                        >
-                          {saving ? <CircularProgress size={20} /> : "Save This Log"}
-                        </Button>
-
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          onClick={() => setNutritionOpen(false)}
-                          disabled={saving}
-                          color="error"
-                          sx={{
-                            borderRadius: 3,
-                            textTransform: "none",
-                            height: 42
-                          }}
-                        >
-                          Close
-                        </Button>
-                      </Box>
-                    </Box>
-                  )}
+                    ))}
+                  </Box>
+                  <Typography variant="body2" color="text.secondary">{result.summary}</Typography>
                 </CardContent>
               </Card>
             )}
-
           </DialogContent>
+          <DialogActions>
+              <Button onClick={() => setNutritionOpen(false)} disabled={loading || saving}>Close</Button>
+              <Button variant="outlined" onClick={handleSaveNutrition} disabled={!result || loading || saving}>
+                {saving ? "Saving..." : "Save meal log"}
+              </Button>
+          </DialogActions>
         </Dialog>
       </Box>
       <Snackbar

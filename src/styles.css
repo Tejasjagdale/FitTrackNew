@@ -1,10 +1,11 @@
 :root {
   color-scheme: dark;
   --app-text: #fff;
+  background: #08101e;
 }
 
 html, body, #root {
-  height: 100%;
+  min-height: 100%;
 }
 
 body {
@@ -19,14 +20,14 @@ body {
   "Segoe UI","Helvetica Neue",Arial;
 
   background:
-    radial-gradient(ellipse at 78% 30%, rgba(100, 210, 255, 0.12), transparent 55%),
-    linear-gradient(140deg, #020617, #0f172a 45%, #020617);
-  background-attachment: fixed;
+    radial-gradient(ellipse 850px 690px at 12% 0, rgba(43, 101, 141, .20), transparent 79%),
+    radial-gradient(ellipse 970px 760px at 94% 20%, rgba(61, 67, 139, .18), transparent 78%),
+    #08101e;
+  background-repeat: no-repeat;
   color: var(--app-text);
 
   min-height: 100vh;
 
-  padding-top: env(safe-area-inset-top);
 }
 
 /* ------------------------------
@@ -162,4 +163,213 @@ body {
   background: var(--menu-bg);
 
   color: var(--app-text);
+}
+/* Shared workspace */
+.fit-shell {
+  --fit-line: rgba(198, 225, 255, .14);
+  --fit-glass: rgba(148, 189, 232, .07);
+  width: min(1152px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+.fit-masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: calc(60px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  box-sizing: border-box;
+  background: rgba(9, 17, 32, .86);
+  backdrop-filter: blur(22px);
+  border-bottom: 1px solid var(--fit-line);
+}
+
+.fit-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  color: inherit;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -.045em;
+  text-decoration: none;
+}
+
+.fit-profile { justify-self: end; }
+
+.fit-dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 660px;
+  margin: 8px auto 0;
+  color: #bac8d9;
+}
+
+.fit-dock a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fit-dock a[aria-current] {
+  color: #b6f3fa;
+  background: rgba(92, 197, 224, .17);
+}
+
+.fit-dock a:focus-visible {
+  outline: 2px solid #8fdfea;
+  outline-offset: -2px;
+}
+
+.fit-training-nav {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.fit-main {
+  min-width: 0;
+  padding: 36px 0 max(44px, env(safe-area-inset-bottom));
+}
+
+.fit-main .fit-page-title, .fit-main .fit-hero-title {
+  margin-bottom: 8px;
+  font-size: clamp(2.2rem, 5vw, 3.55rem);
+  font-weight: 800;
+  letter-spacing: -.055em;
+  line-height: 1.02;
+}
+
+.fit-health-hero {
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: 300px;
+  border: 1px solid var(--fit-line);
+  border-radius: 24px;
+  background-color: #0b1829;
+  background-image: linear-gradient(90deg, #0b1829 8%, rgba(11, 24, 41, .94) 28%, rgba(11, 24, 41, .1) 95%), url("/fitness-hero.jpg");
+  background-position: center, right 43%;
+  background-size: cover;
+}
+
+.fit-hero-content { padding: clamp(24px, 5vw, 50px); }
+
+.fit-health-tools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.fit-health-tools .fit-tool {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--fit-line);
+  border-radius: 18px;
+  background: var(--fit-glass);
+}
+
+.fit-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(109, 218, 230, .13);
+  color: #9de7f2;
+}
+
+.fit-main .fit-planner-card.MuiPaper-root { backdrop-filter: blur(4px) !important; }
+
+@media (max-width: 700px) {
+  :root {
+    --fit-dock-height: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  html { scroll-padding-bottom: calc(var(--fit-dock-height) + 12px); }
+
+  .fit-shell {
+    --fit-side: 16px;
+    width: auto;
+    margin-left: max(var(--fit-side), env(safe-area-inset-left));
+    margin-right: max(var(--fit-side), env(safe-area-inset-right));
+  }
+
+  .fit-masthead {
+    min-height: calc(56px + env(safe-area-inset-top));
+  }
+
+  .fit-brand { min-height: 48px; font-size: 1.08rem; }
+  .fit-brand img { width: 28px; height: 28px; }
+  .fit-profile .MuiIconButton-root { width: 48px; height: 48px; }
+
+  .fit-dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1100;
+    box-sizing: border-box;
+    min-height: var(--fit-dock-height);
+    max-width: none;
+    margin: 0;
+    padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    border-top: 1px solid var(--fit-line);
+    background: #101b2e;
+  }
+
+  .fit-dock a {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 54px;
+    padding: 0 2px;
+    font-size: .72rem;
+  }
+
+  .fit-main { padding: 20px 0 calc(var(--fit-dock-height) + 20px); }
+  .fit-main .MuiPaper-root, .fit-main .MuiOutlinedInput-root { backdrop-filter: none !important; }
+  .fit-main .MuiButton-root { min-height: 44px; }
+  .fit-main .fit-page-title { font-size: 2.2rem; }
+  .fit-main .fit-hero-title { font-size: 1.95rem; }
+  .fit-health-hero { min-height: 220px; }
+  .fit-hero-content { padding: 20px; }
+  .fit-health-tools { grid-template-columns: 1fr; gap: 10px; }
+  .fit-health-tools .fit-tool { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px; }
+  .fit-training-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fit-training-nav .MuiButton-root { background: var(--fit-glass); }
+
+  .MuiSnackbar-anchorOriginBottomLeft,
+  .MuiSnackbar-anchorOriginBottomRight,
+  .MuiSnackbar-anchorOriginBottomCenter { bottom: calc(var(--fit-dock-height) + 8px) !important; }
+
+  .fit-form-dialog .MuiDialog-paper {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .fit-form-dialog .MuiDialogTitle-root,
+  .fit-form-dialog .MuiDialogContent-root,
+  .fit-form-dialog .MuiDialogActions-root { padding-left: 16px; padding-right: 16px; }
+  .fit-form-dialog .MuiDialogActions-root { padding-block: 12px; border-top: 1px solid rgba(198, 225, 255, .14); }
+  .fit-form-dialog .MuiButton-root, .fit-form-dialog .MuiIconButton-root { min-height: 48px; }
+  .fit-form-dialog .MuiIconButton-root { min-width: 48px; }
 }

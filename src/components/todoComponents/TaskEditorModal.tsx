@@ -32,6 +32,7 @@ import IconButton from "@mui/material/IconButton";
 import CloseIcon from "@mui/icons-material/Close";
 
 import dayjs from "dayjs";
+import { routineTime } from "../../utils/istTime";
 import { useState, useEffect } from "react";
 
 import {
@@ -47,7 +48,7 @@ interface Props {
   item: Routine | Todo | null;
   groups: Group[];
   onClose: () => void;
-  onSave: (item: any) => void;
+  onSave: (item: Routine | Todo) => void;
   onDelete?: (id: string) => void;
 }
 
@@ -65,6 +66,7 @@ export default function TaskEditorModal({
 
   useEffect(() => {
 
+    setError("");
     setTitle(item?.title ?? "");
     setPriority((item as any)?.priority ?? "medium");
     setGroupIds((item as any)?.groupIds ?? []);
@@ -76,7 +78,8 @@ export default function TaskEditorModal({
     }
 
     if (mode === "routine" && (item as Routine)?.completeByTime) {
-      setTime(dayjs(`2020-01-01T${(item as Routine).completeByTime}`));
+      const milliseconds = routineTime("2020-01-01", (item as Routine).completeByTime) - Date.parse("2020-01-01T00:00:00+05:30");
+      setTime(Number.isFinite(milliseconds) ? dayjs("2020-01-01").add(milliseconds, "millisecond") : null);
     } else {
       setTime(null);
     }
@@ -98,13 +101,13 @@ export default function TaskEditorModal({
       return;
     }
 
-    if (mode === "todo" && !deadline) {
-      setError("Deadline required");
+    if (mode === "todo" && deadline && !deadline.isValid()) {
+      setError("Enter a valid deadline.");
       return;
     }
 
-    if (mode === "routine" && !time) {
-      setError("Time required");
+    if (mode === "routine" && time && !time.isValid()) {
+      setError("Enter a valid routine time.");
       return;
     }
 
@@ -113,22 +116,23 @@ export default function TaskEditorModal({
     if (mode === "routine") {
       onSave({
         id: item?.id ?? crypto.randomUUID(),
-        title,
+        title: title.trim(),
         priority,
         groupIds,
-        repeatEveryDays: 1,
-        completeByTime: time.format("hh:mm A"),
-        trackStreak: true,
+        repeatEveryDays: (item as Routine)?.repeatEveryDays ?? 1,
+        completeByTime: time?.format("hh:mm A") ?? null,
+        trackStreak: (item as Routine)?.trackStreak ?? true,
+        history: (item as Routine)?.history ?? [],
         streak: (item as Routine)?.streak ?? { current: 0, longest: 0 },
         completedToday: (item as Routine)?.completedToday ?? null
       });
     } else {
       onSave({
         id: item?.id ?? crypto.randomUUID(),
-        title,
+        title: title.trim(),
         priority,
         groupIds,
-        deadline: deadline.format("YYYY-MM-DD"),
+        deadline: deadline?.format("YYYY-MM-DD") ?? null,
         createdAt: (item as Todo)?.createdAt ?? new Date().toISOString(),
         completedAt: (item as Todo)?.completedAt ?? null,
         status: (item as Todo)?.status ?? "pending"
@@ -140,6 +144,7 @@ export default function TaskEditorModal({
     <>
       <LocalizationProvider dateAdapter={AdapterDayjs}>
         <Dialog
+          className="fit-form-dialog"
           open={open}
           onClose={onClose}
           maxWidth="xs"
@@ -159,9 +164,9 @@ export default function TaskEditorModal({
               justifyContent: "space-between"
             }}
           >
-            {mode === "routine" ? "Edit Routine" : "Edit Todo"}
+            {item ? "Edit" : "New"} {mode === "routine" ? "routine" : "task"}
 
-            <IconButton size="small" onClick={onClose}>
+            <IconButton aria-label="Close editor" onClick={onClose}>
               <CloseIcon fontSize="small" />
             </IconButton>
           </DialogTitle>
@@ -243,7 +248,7 @@ export default function TaskEditorModal({
               {mode === "routine" && (
                 <TimePicker
                   ampm
-                  label="Complete by"
+                  label="Complete by (optional)"
                   value={time}
                   onChange={setTime}
                   minutesStep={1}          // ⭐ allows every minute
@@ -252,32 +257,19 @@ export default function TaskEditorModal({
               )}
 
               {mode === "todo" && (
-                <DatePicker label="Deadline" value={deadline} onChange={setDeadline} />
+                <DatePicker label="Deadline (optional)" value={deadline} onChange={setDeadline} />
               )}
 
               {error && <Typography color="error">{error}</Typography>}
 
-              <Stack direction="row" spacing={2}>
-
-                {item && onDelete && (
-                  <Button
-                    fullWidth
-                    color="error"
-                    variant="outlined"
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    Delete
-                  </Button>
-                )}
-
-                <Button fullWidth variant="contained" onClick={handleSave}>
-                  Save
-                </Button>
-
-              </Stack>
             </Stack>
-
           </DialogContent>
+          <DialogActions>
+            {item && onDelete && (
+              <Button color="error" onClick={() => setConfirmDelete(true)}>Delete</Button>
+            )}
+            <Button fullWidth variant="contained" onClick={handleSave}>Save</Button>
+          </DialogActions>
 
         </Dialog>
       </LocalizationProvider>

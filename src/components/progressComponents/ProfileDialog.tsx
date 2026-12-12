@@ -66,7 +66,7 @@ export function ProfileDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog className="fit-form-dialog" open={open} onClose={onClose} maxWidth="xs" fullWidth>
 
       <DialogTitle>User Profile</DialogTitle>
 

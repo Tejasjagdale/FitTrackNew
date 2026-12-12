@@ -1,4 +1,4 @@
-import { callAI } from "../engine/gemini";
+import { estimateMeals } from "../engine/mealAnalysis";
 
 export type NutritionResult = {
   calories: number;
@@ -11,38 +11,11 @@ export type NutritionResult = {
 
 export type GoalType = "cut" | "gain";
 
-function buildPrompt(meals: string[]): string {
-  return `
-You are a strict nutrition calculator.
-
-Meals eaten today:
-${meals.map((m) => `- ${m}`).join("\n")}
-
-Rules:
-- Estimate calories, protein, carbs, fats
-- Be consistent and realistic
-- No random guesses
-
-Return ONLY JSON:
-
-{
-  "calories": number,
-  "protein": number,
-  "carbs": number,
-  "fats": number,
-  "protein_goal_met": boolean,
-  "summary": "short analysis"
-}
-`;
-}
-
-export async function analyzeMeals(meals: string[], targets: any): Promise<NutritionResult> {
-  const prompt = buildPrompt(meals);
-
-  const result = await callAI(prompt);
-
-  // NO parsing here
-  return result;
+export async function analyzeMeals(meals: string[], proteinTarget?: number): Promise<NutritionResult> {
+  const entries = meals.map(meal => meal.trim()).filter(Boolean);
+  if (!entries.length) throw new Error("Add at least one meal to estimate.");
+  const result = await estimateMeals(entries);
+  return { ...result, protein_goal_met: proteinTarget != null && result.protein >= proteinTarget };
 }
 
 export function getLatestWeight(dailyWeight: Record<string, number>): number {

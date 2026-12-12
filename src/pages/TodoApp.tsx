@@ -1,1251 +1,276 @@
+import { lazy, Suspense, useDeferredValue, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
-  Container,
-  Box,
-  Stack,
-  Paper,
-  Typography,
-  Button,
-  LinearProgress,
-  Tooltip,
-  Snackbar,
-  Alert,
-  useTheme,
-  useMediaQuery,
-  SwipeableDrawer,
-  Tabs,
-  Tab,
-  FormControl,
-  Select,
-  MenuItem,
-  Checkbox,
-  ListItemText,
-  IconButton
-} from "@mui/material";
+  Alert, Box, Button, IconButton,
+  MenuItem, Paper, Skeleton, Snackbar, Stack, TextField, Typography
+} from '@mui/material'
+import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined'
+import ViewAgendaOutlined from '@mui/icons-material/ViewAgendaOutlined'
+import AddRounded from '@mui/icons-material/AddRounded'
+import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded'
+import SyncStatus from '../components/SyncStatus'
+import { useTodoStore } from '../components/hooks/useTodoStore'
+import GroupListView from '../components/todoComponents/GroupListView'
+import GroupModal from '../components/todoComponents/GroupModal'
+import PremiumTaskCard from '../components/todoComponents/PremiumTaskCard'
+import TaskEditorModal from '../components/todoComponents/TaskEditorModal'
+import TodoTabs from '../components/todoComponents/TodoTabs'
+import { getTodoData, todoSync } from '../data/todoDataService'
+import { initNotifications, needsPreciseReminders, openPreciseReminderSettings, rescheduleAllNotifications, supportsReminders } from '../engine/notificationService'
+import { recalcStreak } from '../engine/routinePriorityEngine'
+import type { Group, Routine, Todo } from '../types/todoModels'
+import { routineTime } from '../utils/istTime'
 
-import HomeIcon from "@mui/icons-material/Home";
-import CheckIcon from "@mui/icons-material/Checklist";
-import RepeatIcon from "@mui/icons-material/Repeat";
-import DoneAllIcon from "@mui/icons-material/DoneAll";
-import InsightsIcon from "@mui/icons-material/Insights";
-import GroupsIcon from "@mui/icons-material/Groups";
-import AddIcon from "@mui/icons-material/Add";
-import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
-import SyncRoundedIcon from "@mui/icons-material/SyncRounded";
-import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
-import TextField from "@mui/material/TextField";
-import InputAdornment from "@mui/material/InputAdornment";
-import SearchIcon from "@mui/icons-material/Search";
-import ClearIcon from "@mui/icons-material/Clear";
+const TodoMonthCalendar = lazy(() => import('../components/todoComponents/TodoMonthCalendar'))
+const RoutineMonthCalendar = lazy(() => import('../components/todoComponents/RoutineMonthCalendar'))
 
-import { useState, useMemo, useEffect, useRef } from "react";
+type Editor = { mode: 'todo' | 'routine'; item: Todo | Routine | null }
+const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
+const timeLabel = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+const priorityRank = { high: 0, medium: 1, low: 2 }
 
-import { premiumSurface, Routine, Todo } from "../types/todoModels";
-import PremiumTaskCard from "../components/todoComponents/PremiumTaskCard";
-import TaskEditorModal from "../components/todoComponents/TaskEditorModal";
-import GroupModal from "../components/todoComponents/GroupModal";
+function ItemList({ title, empty, children, action, calendar }: {
+  title: string; empty: string; children: ReactNode[]; action?: ReactNode; calendar?: ReactNode
+}) {
+  return (
+    <Stack spacing={1} component="section">
+      <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+        <Typography component="h2" variant="h6" fontWeight={750}>{title}</Typography>
+        {action}
+      </Stack>
+      {calendar ?? (children.length ? children : <Paper sx={{ p: 2 }}><Typography color="text.secondary">{empty}</Typography></Paper>)}
+    </Stack>
+  )
+}
 
-import { useTodoStore } from "../components/hooks/useTodoStore";
-import { buildTodoPriorityLists } from "../engine/todoPriorityEngine";
-import { buildRoutinePriorityLists, recalcStreak } from "../engine/routinePriorityEngine";
-import DashboardView from "../components/todoComponents/DashboardView";
-import GroupListView from "../components/todoComponents/GroupListView";
-import { nowIST } from "../utils/istTime";
-import TodoTabs from "../components/todoComponents/TodoTabs";
+function CalendarToggle({ section, active, onClick }: { section: string; active: boolean; onClick: () => void }) {
+  const label = section + ' calendar'
+  return <IconButton aria-label={label} title={active ? 'Show ' + section.toLowerCase() + ' cards' : 'Show ' + label.toLowerCase()}
+    aria-pressed={active} onClick={onClick} sx={{ width: 44, height: 44, borderRadius: '10px',
+      bgcolor: active ? 'action.selected' : 'background.paper', color: active ? 'primary.main' : 'text.secondary' }}>
+    {active ? <ViewAgendaOutlined /> : <CalendarMonthOutlined />}
+  </IconButton>
+}
 
 export default function TodoApp() {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const {
-    loading,
-    loadError,
-    retryLoad,
-    routines,
-    todos,
-    groups,
-    toggleRoutine,
-    toggleTodo,
-    saveDb,
-    setGroups,
-    handleSync,
-    todayStr
-  } = useTodoStore();
-
-  const initialSnapshotRef = useRef<string>("");
-
-  const { urgentTodos, normalTodos } = buildTodoPriorityLists(todos);
-  const { next3Hours, laterRoutines } = buildRoutinePriorityLists(routines);
-
-  const [tab, setTab] = useState(0);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editorMode, setEditorMode] = useState<"routine" | "todo">("todo");
-  const [editingItem, setEditingItem] = useState<any>(null);
-  const [groupModalOpen, setGroupModalOpen] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
-  const [syncSuccess, setSyncSuccess] = useState(false);
-  const [syncError, setSyncError] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [groupFilter, setGroupFilter] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-
-  const updateRoutineHistory = (routineId: string, history: string[]) => {
-
-    const streak = recalcStreak(history);
-
-    const nextRoutines = routines.map(r =>
-      r.id === routineId
-        ? {
-          ...r,
-          history,
-          completedToday: history.includes(todayStr) ? todayStr : null,
-          streak
-        }
-        : r
-    );
-
-    saveDb(nextRoutines, todos);
-  };
-  /* ================= INITIAL SNAPSHOT ================= */
-
-  useEffect(() => {
-    if (loading) return;
-
-    if (!loadError && !initialSnapshotRef.current) {
-      initialSnapshotRef.current = JSON.stringify({
-        routines,
-        todos,
-        groups
-      });
-    }
-  }, [loading, loadError]);
-
-  /* ================= DIRTY DETECTOR ================= */
-
-  useEffect(() => {
-    if (!initialSnapshotRef.current) return;
-
-    const current = JSON.stringify({
-      routines,
-      todos,
-      groups
-    });
-
-    setIsDirty(current !== initialSnapshotRef.current);
-  }, [routines, todos, groups, isSyncing]);
-
-  /* ================= ANALYTICS ================= */
-
-  const filteredTodos = [...urgentTodos, ...normalTodos].filter(t => {
-    const groupMatch = groupFilter.length
-      ? t.groupIds?.some((id: string) => groupFilter.includes(id))
-      : true;
-
-    const searchMatch = search
-      ? t.title.toLowerCase().includes(search.toLowerCase())
-      : true;
-
-    return groupMatch && searchMatch;
-  });
-
-  const filteredRoutines = [...next3Hours, ...laterRoutines].filter(r => {
-    const groupMatch = groupFilter.length
-      ? r.groupIds?.some((id: string) => groupFilter.includes(id))
-      : true;
-
-    const searchMatch = search
-      ? r.title.toLowerCase().includes(search.toLowerCase())
-      : true;
-
-    return groupMatch && searchMatch;
-  });
-
-
-  /* ================= HELPERS ================= */
-
-  const formatRoutineTime = (timeStr?: string) => {
-    if (!timeStr) return "";
-    if (timeStr.includes("AM") || timeStr.includes("PM")) return timeStr;
-
-    const [h, m] = timeStr.split(":").map(Number);
-    const d = nowIST();
-    d.setHours(h, m, 0, 0);
-
-    return d.toLocaleTimeString([], {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true
-    });
-  };
-
-  const getTimeLeftLabel = (deadline: string | null) => {
-    if (!deadline) return "";
-
-    const now = new Date();
-    const end = new Date(deadline + "T23:59:59+05:30");
-
-    let diff = Math.floor((end.getTime() - now.getTime()) / 60000);
-    if (diff <= 0) return "Overdue";
-
-    const hours = Math.floor(diff / 60);
-    if (hours < 24) return `${hours}h`;
-
-    return `${Math.floor(hours / 24)}d`;
-  };
-
-
-  const handleSaveItem = (item: any) => {
-
-    if (editorMode === "routine") {
-      const exists = routines.some(r => r.id === item.id);
-
-      const next = exists
-        ? routines.map(r => r.id === item.id ? item : r)
-        : [...routines, item];
-
-      saveDb(next, todos);
-    } else {
-      const exists = todos.some(t => t.id === item.id);
-
-      const next: Todo[] = exists
-        ? todos.map(t => t.id === item.id ? item : t)
-        : [...todos, item];
-
-      saveDb(routines, next);
-    }
-
-    setEditorOpen(false);
-  };
-
-  const priorityDone = todos.filter(t => t.status === "completed").length;
-  const priorityTotal = todos.length;
-
-  const nextHoursDone = routines.filter(r => r.completedToday === todayStr).length;
-  const nextHoursTotal = routines.length;
-
-  const isRoutineOverdue = (r: Routine) => {
-
-    if (!r.completeByTime) return false;
-    if (r.completedToday === todayStr) return false;
-
-    const now = nowIST();
-
-    const parts = r.completeByTime.match(/(\d+):(\d+)\s*(AM|PM)/i);
-    if (!parts) return false;
-
-    let h = Number(parts[1]);
-    const m = Number(parts[2]);
-    const ampm = parts[3].toUpperCase();
-
-    if (ampm === "PM" && h !== 12) h += 12;
-    if (ampm === "AM" && h === 12) h = 0;
-
-    const due = nowIST();
-    due.setHours(h, m, 0, 0);
-
-    return now.getTime() > due.getTime();
-  };
-
-  const EmptyState = ({ label }: { label: string }) => (
-    <Box
-      sx={{
-        minHeight: 200,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexDirection: "column",
-        gap: 0.5,
-        opacity: 0.65,
-        textAlign: "center",
-
-        /* subtle floating animation */
-        animation: "emptyFloat 3.5s ease-in-out infinite",
-
-        "@keyframes emptyFloat": {
-          "0%": { transform: "translateY(0px)", opacity: 0.55 },
-          "50%": { transform: "translateY(-4px)", opacity: 0.8 },
-          "100%": { transform: "translateY(0px)", opacity: 0.55 }
-        }
-      }}
-    >
-      <Typography
-        sx={{
-          fontSize: 28,
-          lineHeight: 1,
-          filter: "drop-shadow(0 0 6px rgba(0,255,170,0.25))"
-        }}
-      >
-        🧘‍♂️
-      </Typography>
-
-      <Typography
-        sx={{
-          fontSize: 13,
-          letterSpacing: ".3px",
-          color: theme.palette.text.secondary
-        }}
-      >
-        Nothing here yet
-      </Typography>
-
-      <Typography
-        sx={{
-          fontSize: 11,
-          opacity: 0.6
-        }}
-      >
-        No {label}
-      </Typography>
-    </Box>
-  );
-  const CardHeaderProgress = ({
-    done,
-    total
-  }: {
-    done: number;
-    total: number;
-  }) => {
-
-    const percent = total === 0 ? 0 : (done / total) * 100;
-
-    return (
-      <Box
-        sx={{
-          minWidth: 90,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-end"
-        }}
-      >
-        {/* COUNTER */}
-        <Typography
-          sx={{
-            fontSize: 11,
-            opacity: 0.75,
-            letterSpacing: ".3px"
-          }}
-        >
-          {done} / {total}
-        </Typography>
-
-        {/* PREMIUM BAR */}
-        <Box
-          sx={{
-            position: "relative",
-            mt: 0.4,
-            width: 90,
-            height: 6,
-            borderRadius: 999,
-            overflow: "hidden",
-            background:
-              "linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02))",
-            backdropFilter: "blur(8px)"
-          }}
-        >
-          {/* GLOW FILL */}
-          <Box
-            sx={{
-              height: "100%",
-              width: `${percent}%`,
-              borderRadius: 999,
-
-              background:
-                "linear-gradient(90deg,#00ffa6,#00d4ff)",
-
-              boxShadow:
-                "0 0 10px rgba(0,255,170,0.6), 0 0 20px rgba(0,255,170,0.25)",
-
-              transition: "width .45s cubic-bezier(.2,.8,.2,1)",
-
-              animation: percent
-                ? "premiumBarPulse 2.2s ease-in-out infinite"
-                : "none",
-
-              "@keyframes premiumBarPulse": {
-                "0%": { filter: "brightness(1)" },
-                "50%": { filter: "brightness(1.3)" },
-                "100%": { filter: "brightness(1)" }
-              }
-            }}
-          />
-        </Box>
-      </Box>
-    );
-  };
-  /* ================= ROWS ================= */
-
-  const RoutineRow = (r: Routine) => {
-
-    const overdue = isRoutineOverdue(r);
-
-    return (
-      <PremiumTaskCard
-        key={r.id}
-        title={r.title}
-        done={r.completedToday === todayStr}
-        meta={formatRoutineTime(r.completeByTime ?? "")}
-        groups={groups}
-        groupIds={r.groupIds}
-
-        onToggle={() => toggleRoutine(r)}
-
-        onEdit={() => {
-          setEditorMode("routine");
-          setEditingItem(r);
-          setEditorOpen(true);
-        }}
-
-        isUrgent={(r as any).isUrgent}
-        isOverdue={overdue}
-        streak={r.streak?.current}
-
-        routine={r}
-        onRoutineHistoryChange={updateRoutineHistory}
-      />
-    );
-  };
-
-  const TodoRow = (t: Todo) => {
-
-    const isDone = t.status === "completed";
-
-    return (
-      <PremiumTaskCard
-        key={t.id}
-        title={t.title}
-        done={isDone}
-        meta={isDone ? "Completed" : getTimeLeftLabel(t.deadline)}
-
-        groups={groups}
-        groupIds={t.groupIds}
-
-        isOverdue={!isDone && Boolean(t.deadline && t.deadline < todayStr)}
-
-        onToggle={() => toggleTodo(t)}
-
-        onEdit={() => {
-          setEditorMode("todo");
-          setEditingItem(t);
-          setEditorOpen(true);
-        }}
-
-        /* explicitly not a routine */
-        routine={null}
-      />
-    );
-  };
-
-  const TAB_COUNT = 6; // total tabs you have
-
-  const handleTabChange = (_: any, next: number) => {
-
-    if (next < 0) {
-      setTab(TAB_COUNT - 1); // go to last tab
-      return;
-    }
-
-    if (next >= TAB_COUNT) {
-      setTab(0); // go back to first tab
-      return;
-    }
-
-    setTab(next);
-  };
-
-  if (loadError) {
-    return (
-      <Container maxWidth="sm" sx={{ py: 3 }}>
-        <Alert severity="error" action={<Button color="inherit" onClick={retryLoad}>Retry</Button>}>
-          Couldn't load tasks. Check your connection and GitHub configuration.
-        </Alert>
-      </Container>
-    );
+  const { loading, loadError, retryLoad, routines, todos, groups, toggleRoutine, toggleTodo, saveDb, todayStr } = useTodoStore()
+  const [tab, setTab] = useState(0)
+  const [showTaskCalendar, setShowTaskCalendar] = useState(false)
+  const [showRoutineCalendar, setShowRoutineCalendar] = useState(false)
+  const [calendarRoutineId, setCalendarRoutineId] = useState('')
+  const calendarRoutine = routines.find(routine => routine.id === calendarRoutineId) ?? routines[0]
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [groupModalOpen, setGroupModalOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [visibleRows, setVisibleRows] = useState(25)
+  const deferredSearch = useDeferredValue(search)
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([])
+  const [remindersBusy, setRemindersBusy] = useState(false)
+  const [reminderMessage, setReminderMessage] = useState('')
+  const [needsExactPermission, setNeedsExactPermission] = useState(false)
+
+  const now = Date.now()
+  const pending = useMemo(() => todos.filter(t => t.status !== 'completed').sort((a, b) =>
+    (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') || priorityRank[a.priority] - priorityRank[b.priority]), [todos])
+  const dueTasks = pending.filter(t => t.deadline && t.deadline <= todayStr)
+  const openRoutines = routines.filter(r => r.completedToday !== todayStr).sort((a, b) =>
+    (routineTime(todayStr, a.completeByTime) || Infinity) - (routineTime(todayStr, b.completeByTime) || Infinity) ||
+    priorityRank[a.priority] - priorityRank[b.priority])
+  const doneRoutines = routines.filter(r => r.completedToday === todayStr)
+  const doneTasks = useMemo(() => todos.filter(t => t.status === 'completed')
+    .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')), [todos])
+  const matches = (item: Routine | Todo) => item.title.toLowerCase().includes(deferredSearch.trim().toLowerCase()) &&
+    (!selectedGroups.length || item.groupIds?.some(id => selectedGroups.includes(id)))
+
+  const filteredTasks = tab === 1 ? pending.filter(matches) : []
+  const filteredRoutines = tab === 2 ? [...openRoutines, ...doneRoutines].filter(matches) : []
+  const listLength = tab === 1 ? filteredTasks.length : tab === 2 ? filteredRoutines.length : doneTasks.length
+
+  function changeTab(next: number) {
+    setVisibleRows(25)
+    setTab(next)
   }
 
-  if (loading) {
-    return <Container
-      maxWidth="sm"
-      sx={{
-        mt: { xs: 1.5, sm: 2 },
-        mb: { xs: 8, sm: 10 }
-      }}
-    ><Typography color="text.primary">Loading...</Typography></Container>;
+  function saveItem(item: Routine | Todo) {
+    if ('status' in item) {
+      saveDb(routines, todos.some(t => t.id === item.id) ? todos.map(t => t.id === item.id ? item : t) : [...todos, item])
+    } else {
+      saveDb(routines.some(r => r.id === item.id) ? routines.map(r => r.id === item.id ? item : r) : [...routines, item], todos)
+    }
+    setEditor(null)
+  }
+
+  async function enableReminders() {
+    setRemindersBusy(true)
+    try {
+      if (!await initNotifications()) {
+        setReminderMessage('Allow notifications in Android settings to receive reminders.')
+        return
+      }
+      const latest = getTodoData()
+      await rescheduleAllNotifications(latest.routines, latest.todos)
+      setNeedsExactPermission(await needsPreciseReminders())
+      setReminderMessage('Daily reminders enabled.')
+    } catch {
+      setReminderMessage('Could not schedule reminders. Try again.')
+    } finally {
+      setRemindersBusy(false)
+    }
+  }
+
+  function taskRow(task: Todo) {
+    const done = task.status === 'completed'
+    const overdue = !done && Boolean(task.deadline && task.deadline < todayStr)
+    const due = task.deadline ? Date.parse(task.deadline + 'T00:00:00+05:30') : NaN
+    const meta = done ? 'Completed' : overdue ? 'Overdue' : task.deadline === todayStr ? 'Due today' :
+      Number.isFinite(due) ? 'Due ' + dateLabel.format(due) : 'No deadline'
+    return <PremiumTaskCard key={task.id} title={task.title} done={done} meta={meta} groups={groups}
+      groupIds={task.groupIds} isOverdue={overdue}
+      onToggle={() => toggleTodo(task)} onEdit={() => setEditor({ mode: 'todo', item: task })} />
+  }
+
+  function updateRoutineHistory(id: string, history: string[]) {
+    saveDb(routines.map(r => r.id === id ? {
+      ...r, history, completedToday: history.includes(todayStr) ? todayStr : null, streak: recalcStreak(history)
+    } : r), todos)
+  }
+
+  function routineRow(routine: Routine) {
+    const due = routineTime(todayStr, routine.completeByTime)
+    const done = routine.completedToday === todayStr
+    const scheduled = Number.isFinite(due)
+    const overdue = !done && scheduled && due < now
+    return <PremiumTaskCard key={routine.id} title={routine.title} done={done}
+      meta={scheduled ? (overdue ? 'Overdue · ' : '') + timeLabel.format(due) : 'Anytime'}
+      groups={groups} groupIds={routine.groupIds} isOverdue={overdue}
+      isUrgent={!done && scheduled && due >= now && due - now <= 900_000}
+      streak={routine.trackStreak ? routine.streak?.current : undefined} routine={routine}
+      onToggle={() => toggleRoutine(routine)} onEdit={() => setEditor({ mode: 'routine', item: routine })}
+      onRoutineHistoryChange={updateRoutineHistory} />
   }
 
   return (
-    <Box
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        minHeight: "100vh",
-        px: { xs: 1, sm: 1 }
-      }}
-    >
-      <Box
-        sx={{
-          position: "fixed",
-          bottom: 45,
-          right: 40,
-          zIndex: 1200
-        }}
-      >
-        <Button
-          size="small"
-          variant="contained"
-          disableElevation
-          startIcon={
-            isSyncing ? (
-              <SyncRoundedIcon
-                sx={{
-                  fontSize: 18,
-                  animation: "spin 0.9s linear infinite",
-                  "@keyframes spin": {
-                    "0%": { transform: "rotate(0deg)" },
-                    "100%": { transform: "rotate(360deg)" }
-                  }
-                }}
-              />
-            ) : isDirty ? (
-              <SaveRoundedIcon sx={{ fontSize: 18 }} />
-            ) : (
-              <CheckCircleRoundedIcon sx={{ fontSize: 18 }} />
-            )
-          }
-          disabled={isSyncing}
-          onClick={async () => {
+    <Stack spacing={2} sx={{ maxWidth: 760, mx: 'auto' }}>
+      {loading ? <Skeleton variant="rounded" height={230} /> : loadError ? (
+        <Alert severity="error" action={<Button color="inherit" onClick={retryLoad}>Retry</Button>}>
+          Could not load Planner. Check your connection and GitHub configuration.
+        </Alert>
+      ) : (
+        <>
+          <Paper sx={{ p: 2, borderRadius: 2, backgroundImage: 'radial-gradient(ellipse at top right, rgba(77,209,215,.19), transparent 70%)' }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} sx={{ mb: 1.5 }}>
+              <Box>
+                <Typography variant="body2" color="text.secondary">Tasks due</Typography>
+                <Typography variant="h4" fontWeight={800}>{dueTasks.length}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="body2" color="text.secondary">Routines done</Typography>
+                <Typography variant="h4" fontWeight={800}>{doneRoutines.length}<Typography component="span" color="text.secondary"> / {routines.length}</Typography></Typography>
+              </Box>
+              <Stack direction="row" alignItems="center" gap={0.5}>
+                <SyncStatus source={todoSync} />
+                {supportsReminders() && <IconButton aria-label="Enable reminders" disabled={remindersBusy}
+                  onClick={enableReminders} sx={{ width: 44, height: 44 }}><NotificationsNoneRounded /></IconButton>}
+              </Stack>
+            </Stack>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+              <Button variant="contained" startIcon={<AddRounded />} onClick={() => setEditor({ mode: 'todo', item: null })}>Task</Button>
+              <Button variant="outlined" startIcon={<AddRounded />} onClick={() => setEditor({ mode: 'routine', item: null })}>Routine</Button>
+            </Box>
+          </Paper>
 
-            if (isSyncing) return;
+          <TodoTabs tab={tab} onChange={changeTab} />
 
-            setIsSyncing(true);
+          {tab === 0 && <>
+            <ItemList title="Due today or overdue" empty="You're caught up on due tasks."
+              action={<CalendarToggle section="Tasks" active={showTaskCalendar} onClick={() => setShowTaskCalendar(value => !value)} />}
+              calendar={showTaskCalendar ? <Suspense fallback={<Skeleton variant="rounded" height={140} />}>
+                <TodoMonthCalendar todos={todos} groups={groups} onToggleTodo={toggleTodo}
+                  onEditTodo={item => setEditor({ mode: 'todo', item })} onAddTodo={() => setEditor({ mode: 'todo', item: null })} />
+              </Suspense> : undefined}>
+              {showTaskCalendar ? [] : dueTasks.slice(0, 5).map(taskRow)}
+            </ItemList>
+            {!showTaskCalendar && dueTasks.length > 5 && <Button onClick={() => { setSearch(''); setSelectedGroups([]); changeTab(1) }}>See all tasks</Button>}
+            <ItemList title="Routines left today" empty={routines.length ? 'All routines complete for today.' : 'Add a routine to get started.'}
+              action={<CalendarToggle section="Routines" active={showRoutineCalendar} onClick={() => setShowRoutineCalendar(value => !value)} />}
+              calendar={showRoutineCalendar ? calendarRoutine ? <Paper sx={{ p: 1.5 }}>
+                <TextField select fullWidth label="Routine" value={calendarRoutine.id} onChange={e => setCalendarRoutineId(e.target.value)} sx={{ mb: 1 }}>
+                  {routines.map(routine => <MenuItem key={routine.id} value={routine.id}>{routine.title}</MenuItem>)}
+                </TextField>
+                <Suspense fallback={<Skeleton variant="rounded" height={140} />}>
+                  <RoutineMonthCalendar key={calendarRoutine.id} routine={calendarRoutine} onToggleDate={date => {
+                    const history = calendarRoutine.history ?? []
+                    updateRoutineHistory(calendarRoutine.id, history.includes(date) ? history.filter(day => day !== date) : [...history, date])
+                  }} />
+                </Suspense>
+              </Paper> : <Paper sx={{ p: 2 }}>Add a routine to view its calendar.</Paper> : undefined}>
+              {showRoutineCalendar ? [] : openRoutines.slice(0, 5).map(routineRow)}
+            </ItemList>
+            {!showRoutineCalendar && openRoutines.length > 5 && <Button onClick={() => { setSearch(''); setSelectedGroups([]); changeTab(2) }}>See all routines</Button>}
+          </>}
 
-            setSyncError(false);
+          {(tab === 1 || tab === 2) && <>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+              <TextField fullWidth label={tab === 1 ? 'Search tasks' : 'Search routines'} value={search} onChange={e => setSearch(e.target.value)} />
+              {groups.length > 0 && <TextField select label="Groups" value={selectedGroups}
+                SelectProps={{ multiple: true, renderValue: value => (value as string[])
+                  .map(id => groups.find(item => item.id === id)?.name).filter(Boolean).join(', ') }}
+                onChange={e => setSelectedGroups(Array.isArray(e.target.value) ? e.target.value : e.target.value.split(',').filter(Boolean))}
+                sx={{ minWidth: 140 }}>
+                {groups.map(item => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
+              </TextField>}
+            </Stack>
+            {tab === 1
+              ? <ItemList title="Open tasks" empty="No matching tasks.">{filteredTasks.slice(0, visibleRows).map(taskRow)}</ItemList>
+              : <ItemList title="Daily routines" empty="No matching routines.">{filteredRoutines.slice(0, visibleRows).map(routineRow)}</ItemList>}
+          </>}
+
+          {tab === 3 && <>
+            <ItemList title="Routines completed today" empty="No routines completed today.">{doneRoutines.map(routineRow)}</ItemList>
+            <ItemList title="Completed tasks" empty="No tasks completed yet.">{doneTasks.slice(0, visibleRows).map(taskRow)}</ItemList>
+          </>}
+
+          {tab >= 1 && tab <= 3 && listLength > visibleRows && <Button onClick={() => setVisibleRows(count => count + 25)}>Show more</Button>}
+
+          {tab === 4 && <Stack spacing={1}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography component="h2" variant="h6" fontWeight={750}>Groups</Typography>
+              <Button variant="outlined" startIcon={<AddRounded />} onClick={() => setGroupModalOpen(true)}>New group</Button>
+            </Stack>
+            <GroupListView groups={groups} onDelete={id => {
+              setSelectedGroups(previous => previous.filter(value => value !== id))
+              const removeGroup = <T extends Routine | Todo>(item: T) => ({
+                ...item, groupIds: item.groupIds?.filter(value => value !== id) ?? []
+              })
+              saveDb(routines.map(removeGroup), todos.map(removeGroup), groups.filter(item => item.id !== id))
+            }} />
+          </Stack>}
+        </>
+      )}
+
+      {editor && <TaskEditorModal open mode={editor.mode} item={editor.item} groups={groups}
+        onClose={() => setEditor(null)} onSave={saveItem} onDelete={id => {
+          if (editor.mode === 'routine') saveDb(routines.filter(r => r.id !== id), todos)
+          else saveDb(routines, todos.filter(t => t.id !== id))
+          setEditor(null)
+        }} />}
+      <GroupModal open={groupModalOpen} onClose={() => setGroupModalOpen(false)} onSave={(item: Group) => {
+        saveDb(routines, todos, [...groups, item])
+        setGroupModalOpen(false)
+      }} />
+      <Snackbar open={Boolean(reminderMessage)} message={reminderMessage} autoHideDuration={needsExactPermission ? 10000 : 5000}
+        onClose={() => { setReminderMessage(''); setNeedsExactPermission(false) }}
+        action={needsExactPermission && (
+          <Button color="primary" onClick={async () => {
+            setNeedsExactPermission(false)
             try {
-              await handleSync();
-              initialSnapshotRef.current = JSON.stringify({ routines, todos, groups });
-              setSyncSuccess(true);
-            } catch (error) {
-              console.error("Failed to sync tasks", error);
-              setSyncError(true);
-            } finally {
-              setIsSyncing(false);
+              const allowed = await openPreciseReminderSettings()
+              setReminderMessage(allowed ? 'Precise reminders enabled.' : 'Daily reminders enabled. Android may delay delivery.')
+            } catch {
+              setReminderMessage('Daily reminders enabled. Allow Alarms & reminders in Android settings for precise timing.')
             }
-          }}
-          sx={{
-            px: 2.4,
-            borderRadius: 999,
-            textTransform: "none",
-            fontWeight: 700,
-            letterSpacing: ".4px",
-
-            backdropFilter: "blur(12px)",
-
-            border: `1px solid ${theme.palette.divider}`,
-
-            background: theme.palette.background.paper,
-            color: theme.palette.text.primary,
-
-            transition: "all .2s ease",
-
-            ...(isDirty && !isSyncing && {
-              background: theme.palette.error.main,
-              color: theme.palette.getContrastText(theme.palette.error.main),
-
-              animation: "dangerPulse 0.9s ease-in-out infinite",
-
-              "@keyframes dangerPulse": {
-                "0%": { boxShadow: `0 0 6px ${theme.palette.error.main}40` },
-                "50%": { boxShadow: `0 0 20px ${theme.palette.error.main}` },
-                "100%": { boxShadow: `0 0 6px ${theme.palette.error.main}40` }
-              }
-            }),
-
-            ...(isSyncing && {
-              background: theme.palette.success.main,
-              color: theme.palette.getContrastText(theme.palette.success.main)
-            }),
-
-            "&:hover": {
-              transform: "translateY(-1px)"
-            }
-          }}
-        >
-          {isSyncing
-            ? "Syncing..."
-            : isDirty
-              ? "Save changes"
-              : "Up to date"}
-        </Button>
-      </Box>
-
-      {/* MAIN CONTENT */}
-      <Container
-        maxWidth="sm"
-        sx={{
-          mt: { xs: 1.5, sm: 2 },
-          mb: { xs: 8, sm: 10 }
-        }}
-      >
-
-        <TodoTabs
-          tab={tab}
-          handleTabChange={handleTabChange}
-          isMobile={isMobile}
-          theme={theme}
-        />
-
-        {/* HOME */}
-        {tab === 0 && (
-          <Stack spacing={2} >
-            <Paper sx={{
-              ...premiumSurface(theme), p: 2
-            }}>
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-                mb={1}
-              >
-                <Typography fontWeight={700}>🔥 Priority Todos</Typography>
-
-                <CardHeaderProgress
-                  done={priorityDone}
-                  total={priorityTotal}
-                />
-              </Stack>
-              <Stack spacing={1} sx={{ flex: 1 }}>
-                {urgentTodos.length
-                  ? urgentTodos.map(TodoRow)
-                  : <EmptyState label="priority todos" />}
-              </Stack>
-            </Paper>
-
-            <Paper sx={{
-              ...premiumSurface(theme), p: 2
-            }}>
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-                mb={1}
-              >
-                <Typography fontWeight={700}>⏱ Next 3 Hours</Typography>
-
-                <CardHeaderProgress
-                  done={nextHoursDone}
-                  total={nextHoursTotal}
-                />
-              </Stack>
-              <Stack spacing={1} sx={{ flex: 1 }}>
-                {next3Hours.length
-                  ? next3Hours.map(RoutineRow)
-                  : <EmptyState label="routines here" />}
-              </Stack>
-            </Paper>
-
-            <DashboardView
-              routines={routines}
-              todos={todos}
-              groups={groups}
-              onToggleTodo={toggleTodo}
-              onEditTodo={(t) => {
-                setEditorMode("todo")
-                setEditingItem(t)
-                setEditorOpen(true)
-              }}
-              onAddTodo={() => {
-                setEditorMode("todo"); // or routine
-                setEditingItem(null);
-                setEditorOpen(true);
-              }}
-            />
-          </Stack>
-        )}
-
-        {tab === 1 && (
-          <Paper sx={{
-            ...premiumSurface(theme), p: 2, display: "flex",
-            flexDirection: "column",
-            flex: 1,
-            minHeight: 240
-          }}>
-            <Stack
-              direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              mb={1}
-            >
-              {searchOpen ? <></> : <Typography fontWeight={700}>📝 All Todos</Typography>}
-
-              <Stack direction="row"
-                alignItems="center"
-                spacing={1}
-                flexWrap="wrap"
-                useFlexGap>
-
-                <Box
-                  sx={{
-                    flex: searchOpen ? 1 : "0 0 auto",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "flex-end"
-                  }}
-                >
-                  {!searchOpen ? (
-                    <IconButton
-                      size="small"
-                      onClick={() => setSearchOpen(true)}
-                      sx={{
-                        border: `1px solid ${theme.palette.divider}`,
-                        color: theme.palette.primary.main,
-                        background: theme.palette.background.paper,
-                        width: 34,
-                        height: 34
-                      }}
-                    >
-                      <SearchIcon fontSize="small" />
-                    </IconButton>
-                  ) : (
-                    <TextField
-                      autoFocus
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search..."
-                      size="small"
-                      sx={{
-                        flex: 1,
-                        "& .MuiOutlinedInput-root": {
-                          height: 34,
-                          borderRadius: 999,
-                          fontSize: 13,
-                          background: theme.palette.background.paper,
-                          backdropFilter: "blur(12px)"
-                        }
-                      }}
-                      InputProps={{
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <SearchIcon sx={{ fontSize: 18 }} />
-                          </InputAdornment>
-                        ),
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <IconButton
-                              size="small"
-                              onClick={() => {
-                                setSearch("");
-                                setSearchOpen(false);
-                              }}
-                            >
-                              <ClearIcon sx={{ fontSize: 18 }} />
-                            </IconButton>
-                          </InputAdornment>
-                        )
-                      }}
-                    />
-                  )}
-                </Box>
-                {/* GROUP MULTISELECT */}
-                <FormControl size="small">
-                  <Select
-                    multiple
-                    value={groupFilter}
-                    displayEmpty
-                    onChange={(e) =>
-                      setGroupFilter(e.target.value as string[])
-                    }
-                    renderValue={(selected) =>
-                      selected.length
-                        ? `${selected.length} groups`
-                        : "Groups"
-                    }
-                    sx={{
-                      height: 34,
-                      fontSize: 12,
-                      borderRadius: 999,
-
-                      background: theme.palette.background.paper,
-
-                      backdropFilter: "blur(12px)",
-
-                      ".MuiOutlinedInput-notchedOutline": {
-                        borderColor: theme.palette.divider
-                      },
-
-                      "&:hover .MuiOutlinedInput-notchedOutline": {
-                        borderColor: theme.palette.primary.main
-                      },
-
-                      "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-                        borderColor: theme.palette.primary.main
-                      },
-
-                      ".MuiSelect-icon": {
-                        color: theme.palette.primary.main
-                      }
-                    }}
-                    MenuProps={{
-                      PaperProps: {
-                        sx: {
-                          mt: 1,
-                          borderRadius: 2,
-                          maxHeight: 260,
-
-                          background:
-                            theme.palette.background.paper,
-                          backdropFilter: "blur(18px)",
-                          border: "1px solid rgba(0,255,170,0.18)",
-
-                          /* ===== PREMIUM SCROLLBAR ===== */
-                          overflowY: "auto",
-
-                          "&::-webkit-scrollbar": {
-                            width: 6
-                          },
-
-                          "&::-webkit-scrollbar-track": {
-                            background: "transparent"
-                          },
-
-                          "&::-webkit-scrollbar-thumb": {
-                            background:
-                              "linear-gradient(180deg,#00ffa6,#2c6a31)",
-                            borderRadius: 999
-                          },
-
-                          "&::-webkit-scrollbar-thumb:hover": {
-                            background:
-                              "linear-gradient(180deg,#00ffa6,#549957)"
-                          },
-
-                          /* Firefox */
-                          scrollbarWidth: "thin",
-                          scrollbarColor: `${theme.palette.primary.main} transparent`,
-
-                          "& .MuiMenuItem-root": {
-                            fontSize: 13,
-                            borderRadius: 1,
-                            mx: 0.5,
-                            my: 0.2,
-
-                            "&.Mui-selected": {
-                              background:
-                                "linear-gradient(135deg,rgba(0,255,170,0.18),rgba(0,255,170,0.08))"
-                            },
-
-                            "&:hover": {
-                              background: "theme.palette.action.hover"
-                            }
-                          }
-                        }
-                      }
-                    }}
-                  >
-                    {groups.map(g => (
-                      <MenuItem key={g.id} value={g.id}>
-                        <Checkbox
-                          checked={groupFilter.includes(g.id)}
-                          size="small"
-                          sx={{
-                            color: theme.palette.primary.main,
-                            "&.Mui-checked": {
-                              color: theme.palette.primary.main
-                            }
-                          }}
-                        />
-                        <ListItemText primary={g.name} />
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <IconButton
-                  onClick={() => {
-                    setEditorMode("todo"); // or routine
-                    setEditingItem(null);
-                    setEditorOpen(true);
-                  }}
-                  sx={{
-                    width: { xs: 32, sm: 36 },
-                    height: { xs: 32, sm: 36 },
-                    borderRadius: 999,
-
-                    border: `1px solid ${theme.palette.primary.main}`,
-                    color: theme.palette.primary.main,
-
-                    background: theme.palette.background.paper,
-
-                    backdropFilter: "blur(10px)",
-
-                    transition: "all .18s ease",
-
-                    "& svg": {
-                      fontSize: { xs: 18, sm: 20 }
-                    },
-                  }}
-                >
-                  <AddIcon />
-                </IconButton>
-
-              </Stack>
-            </Stack>
-
-            <Stack spacing={1.5} sx={{ flex: 1 }}>
-              {filteredTodos.length
-                ? filteredTodos.map(TodoRow)
-                : <EmptyState label="todos" />}
-            </Stack>
-          </Paper>
-        )}
-
-        {tab === 2 && (
-          <Paper sx={{
-            ...premiumSurface(theme), p: 2, display: "flex",
-            flexDirection: "column",
-            flex: 1,
-            minHeight: 240
-          }}>
-            <Stack
-              direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              mb={1}
-            >
-              {searchOpen ? <></> : <Typography fontWeight={700}>🔁 All Routines</Typography>}
-
-              <Stack direction="row"
-                alignItems="center"
-                spacing={1}
-                flexWrap="wrap"
-                useFlexGap>
-
-                <Box
-                  sx={{
-                    flex: searchOpen ? 1 : "0 0 auto",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "flex-end"
-                  }}
-                >
-                  {!searchOpen ? (
-                    <IconButton
-                      size="small"
-                      onClick={() => setSearchOpen(true)}
-                      sx={{
-                        border: `1px solid ${theme.palette.divider}`,
-                        color: theme.palette.primary.main,
-                        background: theme.palette.background.paper,
-                        width: 34,
-                        height: 34
-                      }}
-                    >
-                      <SearchIcon fontSize="small" />
-                    </IconButton>
-                  ) : (
-                    <TextField
-                      autoFocus
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search..."
-                      size="small"
-                      sx={{
-                        flex: 1,
-                        "& .MuiOutlinedInput-root": {
-                          height: 34,
-                          borderRadius: 999,
-                          fontSize: 13,
-                          background:
-                            "linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))",
-                          backdropFilter: "blur(14px)"
-                        }
-                      }}
-                      InputProps={{
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <SearchIcon sx={{ fontSize: 18 }} />
-                          </InputAdornment>
-                        ),
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <IconButton
-                              size="small"
-                              onClick={() => {
-                                setSearch("");
-                                setSearchOpen(false);
-                              }}
-                            >
-                              <ClearIcon sx={{ fontSize: 18 }} />
-                            </IconButton>
-                          </InputAdornment>
-                        )
-                      }}
-                    />
-                  )}
-                </Box>
-
-                {/* GROUP MULTISELECT */}
-                <FormControl size="small">
-                  <Select
-                    multiple
-                    value={groupFilter}
-                    displayEmpty
-                    onChange={(e) =>
-                      setGroupFilter(e.target.value as string[])
-                    }
-                    renderValue={(selected) =>
-                      selected.length
-                        ? `${selected.length} groups`
-                        : "Groups"
-                    }
-                    sx={{
-                      height: 34,
-                      fontSize: 12,
-                      borderRadius: 999,
-
-                      background: theme.palette.background.paper,
-
-                      backdropFilter: "blur(12px)",
-
-                      ".MuiOutlinedInput-notchedOutline": {
-                        borderColor: theme.palette.divider
-                      },
-
-                      "&:hover .MuiOutlinedInput-notchedOutline": {
-                        borderColor: theme.palette.primary.main
-                      },
-
-                      "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-                        borderColor: theme.palette.primary.main
-                      },
-
-                      ".MuiSelect-icon": {
-                        color: theme.palette.primary.main
-                      }
-                    }}
-                    MenuProps={{
-                      PaperProps: {
-                        sx: {
-                          mt: 1,
-                          borderRadius: 2,
-                          maxHeight: 260,
-
-                          background:theme.palette.background.paper,
-                          backdropFilter: "blur(18px)",
-                          border: "1px solid rgba(0,255,170,0.18)",
-
-                          /* ===== PREMIUM SCROLLBAR ===== */
-                          overflowY: "auto",
-
-                          "&::-webkit-scrollbar": {
-                            width: 6
-                          },
-
-                          "&::-webkit-scrollbar-track": {
-                            background: "transparent"
-                          },
-
-                          "&::-webkit-scrollbar-thumb": {
-                            background:
-                              "linear-gradient(180deg,#00ffa6,#2c6a31)",
-                            borderRadius: 999
-                          },
-
-                          "&::-webkit-scrollbar-thumb:hover": {
-                            background:
-                              "linear-gradient(180deg,#00ffa6,#549957)"
-                          },
-
-                          /* Firefox */
-                          scrollbarWidth: "thin",
-                          scrollbarColor: `${theme.palette.primary.main} transparent`,
-
-                          "& .MuiMenuItem-root": {
-                            fontSize: 13,
-                            borderRadius: 1,
-                            mx: 0.5,
-                            my: 0.2,
-
-                            "&.Mui-selected": {
-                              background:
-                                "linear-gradient(135deg,rgba(0,255,170,0.18),rgba(0,255,170,0.08))"
-                            },
-
-                            "&:hover": {
-                              background: theme.palette.action.hover
-                            }
-                          }
-                        }
-                      }
-                    }}
-                  >
-                    {groups.map(g => (
-                      <MenuItem key={g.id} value={g.id}>
-                        <Checkbox
-                          checked={groupFilter.includes(g.id)}
-                          size="small"
-                          sx={{
-                            color: `${theme.palette.primary.main}`,
-                            "&.Mui-checked": {
-                              color: `${theme.palette.primary.main}`
-                            }
-                          }}
-                        />
-                        <ListItemText primary={g.name} color={theme.palette.primary.main} />
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <IconButton
-                  size="small"
-                  onClick={() => {
-                    setEditorMode("routine");
-                    setEditingItem(null);
-                    setEditorOpen(true);
-                  }}
-                 sx={{
-                    width: { xs: 32, sm: 36 },
-                    height: { xs: 32, sm: 36 },
-                    borderRadius: 999,
-
-                    border: `1px solid ${theme.palette.primary.main}`,
-                    color: theme.palette.primary.main,
-
-                    background: theme.palette.background.paper,
-
-                    backdropFilter: "blur(10px)",
-
-                    transition: "all .18s ease",
-
-                    "& svg": {
-                      fontSize: { xs: 18, sm: 20 }
-                    },
-                  }}
-                >
-                  <AddIcon fontSize="small" />
-                </IconButton>
-
-              </Stack>
-            </Stack>
-
-            <Stack spacing={1.5} sx={{ flex: 1 }}>
-              {filteredRoutines.length
-                ? filteredRoutines.map(RoutineRow)
-                : <EmptyState label="routines" />}
-            </Stack>
-          </Paper>
-        )}
-
-        {tab === 3 && (
-          <Stack spacing={2} sx={{ height: "100%" }}>
-            <Paper sx={{
-              ...premiumSurface(theme), p: 2
-            }}>
-              <Typography fontWeight={700} mb={1}> 🟢 Completed Daily Routines</Typography>
-              <Stack spacing={1.2} sx={{ flex: 1 }}>
-                {routines.filter(r => r.completedToday === todayStr).length
-                  ? routines.filter(r => r.completedToday === todayStr).map(RoutineRow)
-                  : <EmptyState label="completed routines" />}
-              </Stack>
-            </Paper>
-
-            <Paper sx={{
-              ...premiumSurface(theme), p: 2
-            }}>
-              <Typography fontWeight={700} mb={1}> ✔️ Completed Todos</Typography>
-              <Stack spacing={1.2} sx={{ flex: 1 }}>
-                {todos.filter(t => t.status === "completed").length
-                  ? todos.filter(t => t.status === "completed").map(TodoRow)
-                  : <EmptyState label="completed todos" />}
-              </Stack>
-            </Paper>
-          </Stack>
-        )}
-
-        {/* ⭐ GROUPS TAB */}
-        {tab === 4 && (
-          <Paper sx={{
-            ...premiumSurface(theme), p: 2, display: "flex",
-            flexDirection: "column",
-            flex: 1,
-            minHeight: 240
-          }}>
-            <Stack
-              direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              mb={1}
-            >
-              <Typography fontWeight={700} mb={1}> 🧩 Groups</Typography>
-              <Button
-                variant="contained"
-                size="small"
-                sx={{ background: theme.palette.primary.main, alignSelf: "flex-start" }}
-                onClick={() => setGroupModalOpen(true)}
-                startIcon={<GroupsIcon fontSize="small" />}
-              >
-                Group
-              </Button></Stack>
-
-            <GroupListView
-              groups={groups}
-              onDelete={(id) => {
-                const nextGroups = groups.filter(g => g.id !== id);
-                saveDb(routines, todos, nextGroups);   // ✅ persist
-              }}
-            />
-          </Paper>
-        )}
-
-      </Container>
-
-      <TaskEditorModal
-        open={editorOpen}
-        mode={editorMode}
-        item={editingItem}
-        groups={groups}
-        onClose={() => setEditorOpen(false)}
-        onSave={handleSaveItem}
-        onDelete={(id) => {
-
-          if (editorMode === "routine") {
-            const next = routines.filter(r => r.id !== id);
-            saveDb(next, todos);
-          } else {
-            const next = todos.filter(t => t.id !== id);
-            saveDb(routines, next);
-          }
-
-          setEditorOpen(false);
-        }}
-      />
-
-      <GroupModal
-        open={groupModalOpen}
-        onClose={() => setGroupModalOpen(false)}
-        onSave={(g: any) => {
-          const nextGroups = [...groups, g];
-          saveDb(routines, todos, nextGroups);   // ✅ persist
-          setGroupModalOpen(false);
-        }}
-      />
-
-      <Snackbar open={syncError} autoHideDuration={6000} onClose={() => setSyncError(false)}>
-        <Alert severity="error" onClose={() => setSyncError(false)}>
-          Sync failed. Your edits are still available on this screen.
-        </Alert>
-      </Snackbar>
-
-      <Snackbar
-        open={syncSuccess}
-        autoHideDuration={3000}
-        onClose={() => setSyncSuccess(false)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-      >
-        <Alert severity="success" variant="filled">
-          Synced successfully
-        </Alert>
-      </Snackbar>
-
-    </Box>
-  );
+          }}>Precise timing</Button>
+        )} />
+    </Stack>
+  )
 }
-

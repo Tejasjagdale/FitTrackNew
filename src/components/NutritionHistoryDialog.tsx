@@ -124,19 +124,19 @@ export default function NutritionHistoryDialog({
   return (
     <>
       {/* MAIN POPUP */}
-      <Box p={2}>
+      <Box px={{ xs: 0, sm: 2 }} py={1}>
 
         {/* MONTH NAV */}
-        <Stack direction="row" justifyContent="space-between" mt={1} mb={2}>
-          <IconButton size="small" onClick={goPrev}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
+          <IconButton aria-label="Previous month" sx={{ width: 44, height: 44 }} onClick={goPrev}>
             <ChevronLeftIcon />
           </IconButton>
 
-          <Typography fontSize={12} color={theme.palette.text.secondary} >
+          <Typography fontSize={15} fontWeight={700} >
             {monthLabel}
           </Typography>
 
-          <IconButton size="small" onClick={goNext}>
+          <IconButton aria-label="Next month" sx={{ width: 44, height: 44 }} onClick={goNext}>
             <ChevronRightIcon />
           </IconButton>
         </Stack>
@@ -153,19 +153,23 @@ export default function NutritionHistoryDialog({
         >
           {cells.map((c, i) => {
             if (!c.day) {
-              return <Box key={i} sx={{ height: 72 }} />;
+              return <Box key={i} sx={{ minHeight: { xs: 56, sm: 72 } }} />;
             }
 
             return (
               <Box
                 key={i}
-                onClick={() => {
-                  if (c.day) onDateClick(c);
-                }}
+                component="button"
+                type="button"
+                aria-label={c.dateStr + (c.entry ? ', ' + c.entry.calories + ' calories' : ', add meals')}
+                onClick={() => onDateClick(c)}
                 sx={{
-                  height: 72,
-                  p: 0.8,
-                  cursor: c.entry ? "pointer" : "default",
+                  minHeight: { xs: 56, sm: 72 },
+                  p: { xs: 0.4, sm: 0.8 },
+                  border: 0,
+                  cursor: "pointer",
+                  textAlign: "left",
+                  "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
                   borderRight: (i + 1) % 7 !== 0
                     ? `1px solid ${theme.palette.divider}`
                     : "none",
@@ -180,7 +184,7 @@ export default function NutritionHistoryDialog({
                 }}
               >
                 {/* DATE */}
-                <Typography fontSize={10} color={theme.palette.text.secondary} fontWeight={700}>
+                <Typography fontSize={12} color={theme.palette.text.secondary} fontWeight={700}>
                   {c.day}
                 </Typography>
 
@@ -188,10 +192,10 @@ export default function NutritionHistoryDialog({
                 {c.entry && (
                   <Box color={theme.palette.text.primary}>
                     <Typography fontSize={11} fontWeight={700}>
-                      <b style={{ fontSize: 12 }}>{c.entry.calories}</b> Kcal
+                      {c.entry.calories}<Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}> kcal</Box>
                     </Typography>
 
-                    <Typography fontSize={9} sx={{ opacity: 0.7 }}>
+                    <Typography fontSize={10} sx={{ opacity: 0.7, display: { xs: "none", sm: "block" } }}>
                       P-{c.entry.protein}
                     </Typography>
                   </Box>

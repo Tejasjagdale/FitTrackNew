@@ -19,6 +19,7 @@ interface MetricAreaChartCardProps {
   data: MeasurementPoint[]
   goalValue?: number
   metricKey?: string
+  unit?: string
 }
 
 /* -------------------------
@@ -264,16 +265,15 @@ export function MetricChartCard({
   title,
   data,
   goalValue,
-  metricKey
+  metricKey,
+  unit
 }: MetricAreaChartCardProps) {
   const [range, setRange] = useState<'7D' | '1M' | '3M' | '6M' | '1Y' | 'ALL'>(
     'ALL'
   )
   const [showIdeal, setShowIdeal] = useState(false)
 
-  const green = '#4caf50'
-  const red = '#e53935'
-  const whiteStroke = '#ffffff'
+  const accent = '#8fdfea'
   const blue = '#42a5f5'
 
   /* Normalize base data */
@@ -285,6 +285,7 @@ export function MetricChartCard({
         ts: new Date(d.date).getTime(),
         value: Number(d.value)
       }))
+      .filter(point => Number.isFinite(point.ts) && Number.isFinite(point.value))
       .sort((a, b) => a.ts - b.ts)
   }, [data])
 
@@ -305,24 +306,6 @@ export function MetricChartCard({
 
     return baseData.filter((d) => d.ts >= cutoff)
   }, [range, baseData])
-
-  /* Compute segments for original green/red graph */
-  const segments = useMemo(() => {
-    const segs: any[] = []
-    for (let i = 0; i < chartData.length - 1; i++) {
-      const p1 = chartData[i]
-      const p2 = chartData[i + 1]
-
-      const dir =
-        p2.value > p1.value ? 'up' : p2.value < p1.value ? 'down' : 'flat'
-
-      segs.push({
-        direction: dir,
-        data: [p1, p2]
-      })
-    }
-    return segs
-  }, [chartData])
 
   /* Determine profile mode */
   const profileMode = useMemo(() => {
@@ -367,65 +350,50 @@ export function MetricChartCard({
   const valueGradId = `valueGrad_${safeId(title)}`
   const idealGradId = `idealGrad_${safeId(title)}`
 
-  /* Peak value for range */
-  const peakValue = useMemo(
-    () => (mergedData.length ? Math.max(...mergedData.map((d) => d.value)) : null),
-    [mergedData]
-  )
-
   return (
-    <Card sx={{ height: 360 }}>
-      <CardContent sx={{ height: '100%', pb: 0, position: 'relative' }}>
-        {/* Header */}
-        <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
-          <Typography variant="subtitle2">{title}</Typography>
-
-          <Stack
-            direction="row"
-            spacing={0}
-            sx={{ background: '#222', borderRadius: '20px', overflow: 'hidden' }}
-          >
-            {['7D', '1M', '3M', '6M', '1Y', 'ALL'].map((r) => (
-              <Button
-                key={r}
-                size="small"
-                onClick={() => setRange(r as any)}
-                sx={{
-                  minWidth: 35,
-                  textTransform: 'none',
-                  color: range === r ? '#fff' : '#aaa',
-                  background: range === r ? '#444' : 'transparent',
-                  '&:hover': { background: '#555' }
-                }}
-              >
-                {r}
-              </Button>
-            ))}
-          </Stack>
-        </Stack>
+    <Card sx={{ borderRadius: 2, minWidth: 0 }}>
+      <CardContent sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+        <Typography component="h2" variant="h6" fontWeight={750}>
+          {title}{unit && <Typography component="span" variant="body2" color="text.secondary"> ({unit})</Typography>}
+        </Typography>
+        <Box role="group" aria-label="Chart time range" sx={{
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(42px, 1fr))',
+          gap: 0.25, p: 0.5, my: 1.5, bgcolor: 'background.paper', borderRadius: 1.5
+        }}>
+          {(['7D', '1M', '3M', '6M', '1Y', 'ALL'] as const).map(period => (
+            <Button key={period} aria-pressed={range === period} onClick={() => setRange(period)}
+              sx={{ minWidth: 0, p: 0.25, fontSize: '.78rem', color: range === period ? 'primary.light' : 'text.secondary',
+                bgcolor: range === period ? 'rgba(143, 223, 234, .15)' : 'transparent' }}>
+              {period === 'ALL' ? 'All' : period}
+            </Button>
+          ))}
+        </Box>
 
         {/* Chart */}
-        <ResponsiveContainer width="100%" height={260}>
-          <AreaChart data={showIdeal ? mergedData : chartData}>
+        <ResponsiveContainer width="100%" height={224}>
+          <AreaChart data={showIdeal ? mergedData : chartData} margin={{ top: 12, right: 12, bottom: 4, left: 0 }} accessibilityLayer>
             <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
             <XAxis
               dataKey="ts"
               type="number"
               domain={['dataMin', 'dataMax']}
               tickFormatter={(ts) => formatShortDate(ts)}
+              minTickGap={28}
+              tick={{ fontSize: 11 }}
+              tickLine={false}
             />
-            <YAxis domain={[yMin, yMax]} />
+            <YAxis domain={[yMin, yMax]} width={39} tickCount={4} tick={{ fontSize: 11 }} tickLine={false} tickFormatter={value => Number(value.toFixed(1)).toString()} />
 
             <RechartsTooltip content={(props) => <CustomTooltip {...props} />} />
 
             {typeof goalValue === 'number' && (
-              <ReferenceLine y={goalValue} stroke={green} strokeDasharray="4 4" />
+              <ReferenceLine y={goalValue} stroke={accent} strokeDasharray="4 4" />
             )}
 
             <defs>
               <linearGradient id={valueGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#ffffff" stopOpacity={0.2} />
-                <stop offset="95%" stopColor="#ffffff" stopOpacity={0.02} />
+                <stop offset="5%" stopColor={accent} stopOpacity={0.3} />
+                <stop offset="95%" stopColor={accent} stopOpacity={0.02} />
               </linearGradient>
 
               <linearGradient id={idealGradId} x1="0" y1="0" x2="0" y2="1">
@@ -434,39 +402,14 @@ export function MetricChartCard({
               </linearGradient>
             </defs>
 
-            {/* Normal Mode green/red segments */}
-            {!showIdeal &&
-              segments.map((seg, idx) => {
-                const color =
-                  seg.direction === 'up'
-                    ? green
-                    : seg.direction === 'down'
-                      ? red
-                      : whiteStroke
-
-                return (
-                  <Area
-                    key={`seg-${idx}`}
-                    type="monotone"
-                    data={seg.data}
-                    dataKey="value"
-                    stroke={color}
-                    fill={color}
-                    fillOpacity={0.18}
-                    isAnimationActive={false}
-                    dot={false}
-                    activeDot={false}
-                  />
-                )
-              })}
-
             {/* Main actual line */}
             <Area
               type="monotone"
               dataKey="value"
-              stroke={whiteStroke}
+              stroke={accent}
               strokeWidth={2}
               fill={`url(#${valueGradId})`}
+              dot={chartData.length === 1 ? { r: 4 } : false}
               activeDot={{ r: 5, fill: '#fff' }}
               isAnimationActive={false}
             />
@@ -518,26 +461,6 @@ export function MetricChartCard({
           )}
         </Box>
 
-        {/* Peak badge */}
-        {peakValue != null && (
-          <Box
-            sx={{
-              position: 'absolute',
-              right: 12,
-              bottom: 16,
-              bgcolor: '#222',
-              px: 1.2,
-              py: 0.5,
-              borderRadius: 1,
-              fontSize: 12,
-              color: '#fff',
-              opacity: 0.95,
-              border: '1px solid #444'
-            }}
-          >
-            Peak: {peakValue.toFixed(2)}
-          </Box>
-        )}
       </CardContent>
     </Card>
   )

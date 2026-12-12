@@ -43,7 +43,7 @@ export function AddWeightDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog className="fit-form-dialog" open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>{initialDate ? 'Edit Weight' : 'Add Weight'}</DialogTitle>
       <DialogContent sx={{ pt: 2 }}>
         <Stack spacing={2}>

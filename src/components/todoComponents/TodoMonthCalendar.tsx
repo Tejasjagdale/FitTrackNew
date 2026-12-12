@@ -158,7 +158,7 @@ export default function TodoMonthCalendar({
       borderRadius: 2,
       background: theme.palette.background.default,
       border: `1px solid ${theme.palette.divider}`,
-      backdropFilter: "blur(24px)"
+      boxShadow: "0 6px 24px rgba(0,0,0,.18)"
     }}>
 
       <Stack direction="row" spacing={1} mb={2} alignItems="center">
@@ -168,13 +168,13 @@ export default function TodoMonthCalendar({
           fontSize={{ xs: 18, sm: 22 }}
           color="text.primary"
         >
-          Todo Tasks Calender
+          Task calendar
         </Typography>
       </Stack>
 
       {/* HEADER */}
       <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <IconButton size="small" onClick={goPrev}>
+        <IconButton aria-label="Previous month" sx={{ width: 44, height: 44 }} onClick={goPrev}>
           <ChevronLeftIcon fontSize="small" />
         </IconButton>
 
@@ -187,7 +187,7 @@ export default function TodoMonthCalendar({
           {monthLabel}
         </Typography>
 
-        <IconButton size="small" onClick={goNext}>
+        <IconButton aria-label="Next month" sx={{ width: 44, height: 44 }} onClick={goNext}>
           <ChevronRightIcon fontSize="small" />
         </IconButton>
       </Stack>
@@ -206,11 +206,7 @@ export default function TodoMonthCalendar({
         sx={{
           display: "grid",
           gridTemplateColumns: "repeat(7,minmax(0,1fr))",
-          gap: 0,
-          borderRadius: 1,
-          overflow: "hidden",
-          border: `1px solid ${theme.palette.divider}`,
-          background: theme.palette.background.paper
+          gap: { xs: .5, sm: .75 }
         }}
       >
         {cells.map((c, i) => {
@@ -219,137 +215,29 @@ export default function TodoMonthCalendar({
             return <Box key={i} sx={{ height: { xs: 64, sm: 86 } }} />;
           }
 
-          const dense = c.todos.length > 1;
-          const visibleCount = dense ? 1 : 1;
-          const completedCount = c.todos.filter(
-            (t: Todo) => t.status === "completed"
-          ).length;
-
-          const pendingCount = c.todos.filter(
-            (t: Todo) => t.status !== "completed" && t.deadline && t.deadline >= todayISTString()
-          ).length;
-
-          const overdueCount = c.todos.filter(
-            (t: Todo) => t.status !== "completed" && t.deadline && t.deadline < todayISTString()
-          ).length;
-
-          let dayColor = theme.palette.primary.main;
-
-          if (overdueCount > 0) {
-            dayColor = theme.palette.error.main;
-          } else if (pendingCount > 0) {
-            dayColor = theme.palette.primary.main;
-          } else if (completedCount > 0) {
-            dayColor = theme.palette.success.main;
-          }
+          const dayColor = c.todos.some((t: Todo) => t.status !== "completed") ?
+            c.dateStr < todayISTString() ? "#ffba91" : "#8fdfea" : "#79dcb8";
           return (
-            <motion.div key={i} whileTap={{ scale: .96 }}>
-              <Box
-                onClick={() => setOpenDay(c)}
-                sx={{
-                  position: "relative",
-                  minHeight: { xs: 64, sm: 86 },
-                  p: .7,
-                  cursor: "pointer",
-
-                  borderRight: (i + 1) % 7 !== 0
-                    ? `1px solid ${theme.palette.divider}`
-                    : "none",
-
-                  borderBottom:
-                    i < cells.length - 7
-                      ? `1px solid ${theme.palette.divider}`
-                      : "none",
-
-                  background: "theme.palette.background.paper",
-                }}
-              >
-
-                {c.isToday && (
-                  <Box sx={{
-                    position: "absolute",
-                    top: 6,
-                    right: 6,
-                    width: 4,
-                    height: 4,
-                    borderRadius: "50%",
-                    background: theme.palette.primary.main
-                  }} />
-                )}
-
-                <Box
-                  sx={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 12,
-                    fontWeight: 700,
-                    backdropFilter: "blur(10px)",
-
-                    background: c.isToday
-                      ? theme.palette.primary.main
-                      : c.todos.length
-                        ? `${theme.palette.primary.main}22`
-                        : `${theme.palette.background.paper}`,
-
-                    color: c.isToday
-                      ? theme.palette.getContrastText(theme.palette.primary.main)
-                      : theme.palette.text.primary,
-
-                    border: `1px solid ${theme.palette.divider}`
-                  }}
-                >
-                  {c.day}
+            <Box key={c.dateStr} component="button" type="button" onClick={() => setOpenDay(c)}
+              aria-current={c.isToday ? "date" : undefined} aria-label={c.dateStr + ", " + c.todos.length + " tasks"}
+              sx={{
+                display: "flex", flexDirection: "column", gap: .55, alignItems: "flex-start", textAlign: "left", minWidth: 0,
+                minHeight: { xs: 58, sm: 72 }, p: { xs: .45, sm: .8 }, borderRadius: "8px", cursor: "pointer",
+                border: "1px solid", borderColor: c.isToday ? "primary.main" : "divider",
+                bgcolor: c.isToday ? "rgba(143,223,234,.12)" : "rgba(143,183,225,.045)",
+                color: c.isToday ? "primary.light" : "text.primary",
+                "&:focus-visible": { outline: "2px solid #8fdfea", outlineOffset: -2 }
+              }}>
+              <Typography component="span" fontSize={13} fontWeight={750}>{c.day}</Typography>
+              {c.todos.length > 0 && <>
+                <Typography component="span" sx={{ display: { xs: "none", sm: "block" }, maxWidth: "100%", color: dayColor }} noWrap fontSize={11}>
+                  {c.todos[0].title}
+                </Typography>
+                <Box component="span" sx={{ fontSize: 10, color: dayColor, fontWeight: 700 }}>
+                  {c.todos.length}<Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}> {c.todos.length === 1 ? "task" : "tasks"}</Box>
                 </Box>
-
-                <Stack spacing={0.25} mt={0.4}>
-                  {c.todos.slice(0, visibleCount).map((t: Todo) => {
-
-                    return (
-                      <Chip
-                        key={t.id}
-                        label={t.title}
-                        size="small"
-                        sx={{
-                          height: 18,
-                          fontSize: 10,
-
-                          background:
-                            t.status === "completed"
-                              ? `${theme.palette.success.main}22`
-                              : t.deadline && t.deadline < todayISTString()
-                                ? `${theme.palette.error.main}22`
-                                : `${theme.palette.primary.main}22`,
-
-                          color:
-                            t.status === "completed"
-                              ? theme.palette.success.main
-                              : t.deadline && t.deadline < todayISTString()
-                                ? theme.palette.error.main
-                                : theme.palette.primary.main,
-
-                          border: `1px solid ${t.status === "completed"
-                            ? theme.palette.success.main
-                            : t.deadline && t.deadline < todayISTString()
-                              ? theme.palette.error.main
-                              : theme.palette.primary.main
-                            }33`
-                        }}
-                      />
-                    )
-                  })}
-                  {c.todos.length > visibleCount && (
-                    <Typography color={theme.palette.text.primary} fontSize={10} >
-                      +{c.todos.length - visibleCount}
-                    </Typography>
-                  )}
-                </Stack>
-
-              </Box>
-            </motion.div>
+              </>}
+            </Box>
           )
         })}
       </Box>
