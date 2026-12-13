@@ -153,12 +153,15 @@ public final class ReminderReceiver extends BroadcastReceiver {
             long due = ReminderSchedule.due(now, entry.optInt("minute"), entry.optLong("skipDay", -1));
             if (due < scheduled) continue;
 
-            String body = reminderText(entry.optBoolean("routine"), deadlineDay, ReminderSchedule.dayOf(now));
+            boolean routine = entry.optBoolean("routine");
+            String body = reminderText(routine, deadlineDay, ReminderSchedule.dayOf(now));
+            String title = entry.optString("title");
             NotificationCompat.Builder notification = new NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_fittrack)
-                .setColor(0xff8fdfea)
-                .setContentTitle(entry.optString("title"))
+                .setSmallIcon(routine ? R.drawable.ic_stat_alarm : R.drawable.ic_stat_tasks)
+                .setColor(routine ? 0xff008577 : 0xff1769ad)
+                .setContentTitle(title)
                 .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .setContentIntent(tap);

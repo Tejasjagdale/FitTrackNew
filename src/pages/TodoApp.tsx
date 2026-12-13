@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { useSearchParams } from 'react-router-dom'
 import { lazy, Suspense, useDeferredValue, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -86,7 +87,9 @@ function CalendarToggle({ section, active, onClick }: { section: string; active:
 
 export default function TodoApp() {
   const { loading, loadError, retryLoad, routines, todos, groups, setRoutineStatus, toggleTodo, saveDb, todayStr } = useTodoStore()
-  const [tab, setTab] = useState(0)
+  const [params, setParams] = useSearchParams()
+  const requestedTab = Number(params.get('tab'))
+  const tab = Number.isInteger(requestedTab) && requestedTab >= 0 && requestedTab <= 4 ? requestedTab : 0
   const [showTaskCalendar, setShowTaskCalendar] = useState(false)
   const [showRoutineCalendar, setShowRoutineCalendar] = useState(false)
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -124,7 +127,11 @@ export default function TodoApp() {
 
   function changeTab(next: number) {
     setVisibleRows(25)
-    setTab(next)
+    if (next === tab) return
+    const updated = new URLSearchParams(params)
+    if (next === 0) updated.delete('tab')
+    else updated.set('tab', String(next))
+    setParams(updated)
   }
 
   function openList(next: 1 | 2) {
