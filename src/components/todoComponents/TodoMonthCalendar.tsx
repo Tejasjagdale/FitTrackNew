@@ -1,328 +1,154 @@
+import { useMemo, useState } from 'react'
 import {
-  Box,
-  Stack,
-  Typography,
-  IconButton,
-  Chip,
-  Modal,
-  Paper,
-  Divider,
-  useTheme
-} from "@mui/material";
+  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
+  LinearProgress, Paper, Stack, Typography
+} from '@mui/material'
+import { alpha } from '@mui/material/styles'
+import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded'
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded'
+import AddRounded from '@mui/icons-material/AddRounded'
+import CloseRounded from '@mui/icons-material/CloseRounded'
+import type { Todo, Group } from '../../types/todoModels'
+import { nowIST, todayISTString } from '../../utils/istTime'
+import PremiumTaskCard from './PremiumTaskCard'
 
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
-import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const monthFormat = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' })
+const dayFormat = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+const colors = { Overdue: '#ff707b', Pending: '#8fdfea', Complete: '#7be6b7' }
 
-import { useEffect, useMemo, useState } from "react";
-import { Todo, Priority, Group } from "../../types/todoModels";
-import { nowIST, todayISTString } from "../../utils/istTime";
-import { motion } from "framer-motion";
-import CheckIcon from "@mui/icons-material/Checklist";
-import PremiumTaskCard from "./PremiumTaskCard";
-import AddIcon from "@mui/icons-material/Add";
-
-/* =========================================================
-   CALENDAR BUILD (UNCHANGED LOGIC)
-========================================================= */
-
-function buildCalendar(todos: Todo[], year: number, month: number) {
-
-  const todayStr = todayISTString();
-
-  const firstDay = new Date(
-    `${year}-${String(month + 1).padStart(2, "0")}-01T00:00:00+05:30`
-  );
-
-  const startWeekday = firstDay.getDay();
-  const totalDays = new Date(year, month + 1, 0).getDate();
-
-  const cells: any[] = [];
-
-  for (let i = 0; i < startWeekday; i++) cells.push({});
-
-  for (let d = 1; d <= totalDays; d++) {
-
-    const dateStr =
-      `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-
-    const dayTodos = todos.filter(t => t.deadline === dateStr);
-
-    const overdueCount = dayTodos.filter(
-      t => t.status !== "completed" && t.deadline && t.deadline < todayStr
-    ).length;
-
-    cells.push({
-      day: d,
-      dateStr,
-      todos: dayTodos,
-      isToday: dateStr === todayStr,
-      overdueCount
-    });
-  }
-
-  while (cells.length % 7 !== 0) cells.push({});
-
-  return cells;
+interface Props {
+  todos: Todo[]
+  groups: Group[]
+  onToggleTodo: (task: Todo) => void
+  onEditTodo: (task: Todo) => void
+  onAddTodo: (date: string) => void
 }
 
-/* ========================================================= */
+export default function TodoMonthCalendar({ todos, groups, onToggleTodo, onEditTodo, onAddTodo }: Props) {
+  const today = todayISTString()
+  const [cursor, setCursor] = useState(nowIST)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const year = cursor.getFullYear()
+  const month = cursor.getMonth()
+  const firstDay = new Date(year, month, 1).getDay()
+  const days = new Date(year, month + 1, 0).getDate()
+  const prefix = year + '-' + String(month + 1).padStart(2, '0') + '-'
 
-function getStatusChip(todo: Todo) {
+  const byDate = useMemo(() => {
+    const map = new Map<string, Todo[]>()
+    for (const task of todos) {
+      if (!task.deadline) continue
+      const list = map.get(task.deadline) ?? []
+      list.push(task)
+      map.set(task.deadline, list)
+    }
+    return map
+  }, [todos])
 
-  if (todo.status === "completed")
-    return { label: "Completed", bg: "#00ffa6", color: "#002d22" };
-
-  if (todo.deadline && todo.deadline < todayISTString())
-    return { label: "Overdue", bg: "#ff4d4d", color: "#2b0000" };
-
-  return { label: "Pending", bg: "#ffaa00", color: "#2c1600" };
-}
-
-/* =========================================================
-   PREMIUM CALENDAR
-========================================================= */
-
-export default function TodoMonthCalendar({
-  todos,
-  groups,
-  onToggleTodo,
-  onEditTodo,
-  onAddTodo
-}: {
-  todos: Todo[];
-  groups: Group[];
-  onToggleTodo: (t: Todo) => void;
-  onEditTodo: (t: Todo) => void;
-  onAddTodo: () => void;
-}) {
-
-  const now = nowIST();
-  const theme = useTheme();
-
-  const [cursor, setCursor] = useState({
-    year: now.getFullYear(),
-    month: now.getMonth()
-  });
-
-  const [openDay, setOpenDay] = useState<any | null>(null);
-
-  useEffect(() => {
-    if (!openDay) return;
-
-    const updated = cells.find(c => c.dateStr === openDay.dateStr);
-    if (updated) setOpenDay(updated);
-
-  }, [todos]);
-
-  const groupMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    groups.forEach(g => {
-      map[g.id] = g.name;
-    });
-    return map;
-  }, [groups]);
-
-  const cells = useMemo(
-    () => buildCalendar(todos, cursor.year, cursor.month),
-    [todos, cursor]
-  );
-
-  const monthLabel = useMemo(() => {
-    return new Date(cursor.year, cursor.month).toLocaleString("en-IN", {
-      month: "long",
-      year: "numeric",
-    });
-  }, [cursor]);
-
-  const weekday = ["S", "M", "T", "W", "T", "F", "S"];
-
-  const goPrev = () => {
-    setCursor(p => {
-      const m = p.month - 1;
-      if (m < 0) return { year: p.year - 1, month: 11 };
-      return { year: p.year, month: m };
-    });
-  };
-
-  const goNext = () => {
-    setCursor(p => {
-      const m = p.month + 1;
-      if (m > 11) return { year: p.year + 1, month: 0 };
-      return { year: p.year, month: m };
-    });
-  };
+  const cells = Array.from({ length: days }, (_, i) => {
+    const date = prefix + String(i + 1).padStart(2, '0')
+    const tasks = byDate.get(date) ?? []
+    const done = tasks.filter(task => task.status === 'completed').length
+    const status = done === tasks.length ? 'Complete' : date < today ? 'Overdue' : 'Pending'
+    return { date, day: i + 1, tasks, done, status } as const
+  })
+  const total = cells.reduce((sum, cell) => sum + cell.tasks.length, 0)
+  const completed = cells.reduce((sum, cell) => sum + cell.done, 0)
+  const percent = total ? Math.round(100 * completed / total) : 0
+  const selected = cells.find(cell => cell.date === selectedDate)
+  const close = () => setSelectedDate(null)
 
   return (
-    <Stack spacing={1.2} sx={{
-      p: { xs: 1, sm: 1.4 },
-      borderRadius: 2,
-      background: theme.palette.background.default,
-      border: `1px solid ${theme.palette.divider}`,
-      boxShadow: "0 6px 24px rgba(0,0,0,.18)"
-    }}>
+    <Paper sx={{ p: 1.5 }}>
+      <Stack spacing={1.5}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between">
+          <Box>
+            <Typography component="h3" fontWeight={800} aria-live="polite">{monthFormat.format(cursor)}</Typography>
+            <Typography variant="caption" color="text.secondary">Task deadlines</Typography>
+          </Box>
+          <Stack direction="row">
+            <IconButton aria-label="Previous month" sx={{ width: 44, height: 44 }} onClick={() => setCursor(new Date(year, month - 1, 1))}>
+              <ChevronLeftRounded />
+            </IconButton>
+            <IconButton aria-label="Next month" sx={{ width: 44, height: 44 }} onClick={() => setCursor(new Date(year, month + 1, 1))}>
+              <ChevronRightRounded />
+            </IconButton>
+          </Stack>
+        </Stack>
 
-      <Stack direction="row" spacing={1} mb={2} alignItems="center">
-        <CheckIcon sx={{ opacity: .8, color: "text.primary" }} />
-        <Typography
-          fontWeight={700}
-          fontSize={{ xs: 18, sm: 22 }}
-          color="text.primary"
-        >
-          Task calendar
-        </Typography>
-      </Stack>
+        <Stack direction="row" alignItems="center" spacing={1.5} sx={{
+          p: 1.25, borderRadius: '12px', border: '1px solid #8fdfea3d', bgcolor: '#8fdfea13'
+        }}>
+          <Typography fontWeight={800} variant="h5" color="primary.light">{total ? percent + '%' : '\u2014'}</Typography>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={700}>
+              {total ? completed + ' of ' + total + ' tasks complete' : 'No deadlines this month'}
+            </Typography>
+            <LinearProgress aria-label="Monthly task completion" variant="determinate" value={percent}
+              sx={{ mt: .75, height: 5, borderRadius: 4, bgcolor: '#8fdfea24',
+                '& .MuiLinearProgress-bar': { borderRadius: 4, background: 'linear-gradient(90deg,#8fdfea,#7be6b7)' } }} />
+          </Box>
+        </Stack>
 
-      {/* HEADER */}
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <IconButton aria-label="Previous month" sx={{ width: 44, height: 44 }} onClick={goPrev}>
-          <ChevronLeftIcon fontSize="small" />
-        </IconButton>
-
-        <Typography
-          fontWeight={700}
-          fontSize={{ xs: 12, sm: 13 }}
-          sx={{ letterSpacing: 1, textTransform: "uppercase", opacity: .9 }}
-          color="text.primary"
-        >
-          {monthLabel}
-        </Typography>
-
-        <IconButton aria-label="Next month" sx={{ width: 44, height: 44 }} onClick={goNext}>
-          <ChevronRightIcon fontSize="small" />
-        </IconButton>
-      </Stack>
-
-      {/* WEEKDAY */}
-      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: "6px" }}>
-        {weekday.map(w => (
-          <Typography key={w} color="text.primary" sx={{ fontSize: 10, opacity: .6, textAlign: "center" }}>
-            {w}
-          </Typography>
-        ))}
-      </Box>
-
-      {/* CALENDAR GRID */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: "repeat(7,minmax(0,1fr))",
-          gap: { xs: .5, sm: .75 }
-        }}
-      >
-        {cells.map((c, i) => {
-
-          if (!c.day) {
-            return <Box key={i} sx={{ height: { xs: 64, sm: 86 } }} />;
-          }
-
-          const dayColor = c.todos.some((t: Todo) => t.status !== "completed") ?
-            c.dateStr < todayISTString() ? "#ffba91" : "#8fdfea" : "#79dcb8";
-          return (
-            <Box key={c.dateStr} component="button" type="button" onClick={() => setOpenDay(c)}
-              aria-current={c.isToday ? "date" : undefined} aria-label={c.dateStr + ", " + c.todos.length + " tasks"}
-              sx={{
-                display: "flex", flexDirection: "column", gap: .55, alignItems: "flex-start", textAlign: "left", minWidth: 0,
-                minHeight: { xs: 58, sm: 72 }, p: { xs: .45, sm: .8 }, borderRadius: "8px", cursor: "pointer",
-                border: "1px solid", borderColor: c.isToday ? "primary.main" : "divider",
-                bgcolor: c.isToday ? "rgba(143,223,234,.12)" : "rgba(143,183,225,.045)",
-                color: c.isToday ? "primary.light" : "text.primary",
-                "&:focus-visible": { outline: "2px solid #8fdfea", outlineOffset: -2 }
-              }}>
-              <Typography component="span" fontSize={13} fontWeight={750}>{c.day}</Typography>
-              {c.todos.length > 0 && <>
-                <Typography component="span" sx={{ display: { xs: "none", sm: "block" }, maxWidth: "100%", color: dayColor }} noWrap fontSize={11}>
-                  {c.todos[0].title}
-                </Typography>
-                <Box component="span" sx={{ fontSize: 10, color: dayColor, fontWeight: 700 }}>
-                  {c.todos.length}<Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}> {c.todos.length === 1 ? "task" : "tasks"}</Box>
-                </Box>
-              </>}
-            </Box>
-          )
-        })}
-      </Box>
-
-      {/* MODAL */}
-      <Modal open={!!openDay} onClose={() => setOpenDay(null)}>
-        <Box sx={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
-          {openDay && (
-            <Paper sx={{
-              p: 1.6,
-              borderTopLeftRadius: 15,
-              borderTopRightRadius: 15,
-              background: theme.palette.background.paper,
-              borderTop: `1px solid ${theme.palette.divider}`
-            }}>
-
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-              >
-                <Typography fontWeight={700} fontSize={13}>
-                  Tasks on 📅 {openDay.dateStr}
-                </Typography>
-
-                <IconButton
-                  size="small"
-                  onClick={onAddTodo}
-                  sx={{
-                    border: `1px solid ${theme.palette.primary.main}`,
-                    color: theme.palette.primary.main,
-                    width: 28,
-                    height: 28
-                  }}
-                >
-                  <AddIcon fontSize="small" />
-                </IconButton>
-              </Stack>
-
-              <Divider sx={{ my: 1, opacity: .2 }} />
-
-              <Box sx={{ height: { xs: 300, sm: 350 }, overflowY: "auto", pr: .4 }}>
-                {openDay.todos.length === 0 ? (
-
-                  <Box sx={{
-                    textAlign: "center",
-                    py: 6,
-                    opacity: .75
-                  }}>
-                    <Typography fontSize={34}>😌</Typography>
-                    <Typography fontSize={12}>
-                      No tasks scheduled
-                    </Typography>
-                  </Box>
-
-                ) : (
-                  openDay.todos.map((t: Todo) => {
-
-                    const isDone = t.status === "completed";
-                    return (
-                      <Box key={t.id} mb={1.5}>
-                        <PremiumTaskCard
-                          title={t.title}
-                          done={isDone}
-                          meta={isDone ? "Done" : t.deadline ?? undefined}
-                          groups={groups}
-                          groupIds={t.groupIds}
-                          isOverdue={Boolean(!isDone && t.deadline && t.deadline < todayISTString())}
-                          onToggle={() => onToggleTodo(t)}
-                          onEdit={() => onEditTodo(t)}
-                          routine={null}
-                          variant="calendar"
-                        />
-                      </Box>
-
-                    );
-                  })
-                )}
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: .5 }}>
+          {weekdays.map(day => <Typography key={day} variant="caption" color="text.secondary" textAlign="center">{day}</Typography>)}
+          {cells.map(({ date, day, tasks, done, status }) => {
+            const current = date === today
+            const color = tasks.length ? colors[status] : '#8194aa'
+            const label = tasks.length ? done + ' of ' + tasks.length + ' complete, ' + status : 'No tasks'
+            return (
+              <Box key={date} component="button" type="button" aria-current={current ? 'date' : undefined}
+                aria-label={date + ', ' + label} aria-haspopup="dialog" onClick={() => setSelectedDate(date)}
+                sx={{
+                  gridColumnStart: day === 1 ? firstDay + 1 : undefined,
+                  display: 'grid', alignContent: 'center', justifyItems: 'center', minWidth: 0, minHeight: 48, p: .25,
+                  fontFamily: 'inherit', borderRadius: '9px', cursor: 'pointer',
+                  border: '1px solid', borderColor: current ? 'primary.main' : alpha(color, tasks.length ? .35 : .13),
+                  bgcolor: alpha(color, tasks.length ? .14 : .055), color: current ? 'primary.light' : 'text.primary',
+                  boxShadow: current ? 'inset 0 0 12px #8fdfea26' : undefined,
+                  '&:active': { bgcolor: alpha(color, .28) },
+                  '&:focus-visible': { outline: '2px solid #8fdfea', outlineOffset: -2 }
+                }}>
+                <Typography component="span" fontSize={13} fontWeight={750}>{day}</Typography>
+                {tasks.length > 0 && <Typography component="span" fontSize={11} color={color} fontWeight={800}>
+                  {done}/{tasks.length}
+                </Typography>}
               </Box>
-
-            </Paper>
-          )}
+            )
+          })}
         </Box>
-      </Modal>
+        <Stack direction="row" flexWrap="wrap" gap={1.5}>
+          {Object.entries(colors).map(([label, color]) => (
+            <Stack key={label} direction="row" alignItems="center" gap={.5}>
+              <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: color }} />
+              <Typography variant="caption" color="text.secondary">{label}</Typography>
+            </Stack>
+          ))}
+        </Stack>
+      </Stack>
 
-    </Stack>
-  );
+      <Dialog open={Boolean(selected)} onClose={close} aria-labelledby="task-day-title">
+        {selected && <>
+          <DialogTitle id="task-day-title" sx={{ px: 2, py: .5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            {dayFormat.format(new Date(year, month, selected.day))}
+            <IconButton aria-label="Close day" onClick={close} sx={{ width: 44, height: 44 }}><CloseRounded /></IconButton>
+          </DialogTitle>
+          <DialogContent sx={{ px: 1.5, py: 1 }}>
+            <Stack spacing={1}>
+              {selected.tasks.length === 0 && <Typography color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>No tasks due</Typography>}
+              {selected.tasks.map(task => (
+                <PremiumTaskCard key={task.id} title={task.title} done={task.status === 'completed'}
+                  groups={groups} groupIds={task.groupIds} isOverdue={task.status !== 'completed' && selected.date < today}
+                  onToggle={() => onToggleTodo(task)} onEdit={() => onEditTodo(task)} variant="calendar" />
+              ))}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button fullWidth variant="contained" startIcon={<AddRounded />} onClick={() => onAddTodo(selected.date)}>Add task</Button>
+          </DialogActions>
+        </>}
+      </Dialog>
+    </Paper>
+  )
 }

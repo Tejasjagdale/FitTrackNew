@@ -25,6 +25,7 @@ export interface Routine {
   trackStreak: boolean;
   streak: Streak | null;
 
+  missedOn?: string | null;
   completedToday?: string | null;
 
   /* ✅ NEW */

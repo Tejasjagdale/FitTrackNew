@@ -1,6 +1,6 @@
 // src/pages/WorkoutPlaylist.tsx
 import React, { useState, useEffect } from 'react'
-import { Container, Box, Typography, useTheme } from '@mui/material'
+import { Container, Dialog, DialogTitle, DialogActions, Button, Box, Typography, useTheme } from '@mui/material'
 
 import { loadData, getData } from '../data/dataService'
 import type { Variant } from '../data/workoutUtils'
@@ -22,6 +22,7 @@ export default function WorkoutPlaylist() {
   const [isWorkoutInProgress, setIsWorkoutInProgress] = useState(false)
   const [workoutStartTime, setWorkoutStartTime] = useState<string | null>(null)
 
+  const [saveFailed, setSaveFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -131,7 +132,7 @@ export default function WorkoutPlaylist() {
       )
     } catch (err) {
       console.error(err)
-      alert('Failed to save workout.')
+      setSaveFailed(true)
     }
 
     // reset UI
@@ -181,6 +182,10 @@ export default function WorkoutPlaylist() {
   // -----------------------------
   return (
     <Container>
+      <Dialog open={saveFailed} onClose={() => setSaveFailed(false)}>
+        <DialogTitle>Failed to save workout.</DialogTitle>
+        <DialogActions><Button onClick={() => setSaveFailed(false)}>Close</Button></DialogActions>
+      </Dialog>
       <Box sx={{ textAlign: 'center', pt: 10 }}>
 
         {!isWorkoutInProgress ? (

@@ -1,8 +1,9 @@
+import dayjs from 'dayjs'
 import { lazy, Suspense, useDeferredValue, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Alert, Box, Button, IconButton,
-  MenuItem, Paper, Skeleton, Snackbar, Stack, TextField, Typography
+  Alert, Box, Button, ButtonBase, CircularProgress, IconButton,
+  Paper, Skeleton, Snackbar, Stack, TextField, Typography
 } from '@mui/material'
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined'
 import ViewAgendaOutlined from '@mui/icons-material/ViewAgendaOutlined'
@@ -11,6 +12,7 @@ import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRound
 import SyncStatus from '../components/SyncStatus'
 import { useTodoStore } from '../components/hooks/useTodoStore'
 import GroupListView from '../components/todoComponents/GroupListView'
+import GroupFilter from '../components/todoComponents/GroupFilter'
 import GroupModal from '../components/todoComponents/GroupModal'
 import PremiumTaskCard from '../components/todoComponents/PremiumTaskCard'
 import TaskEditorModal from '../components/todoComponents/TaskEditorModal'
@@ -24,13 +26,43 @@ import { routineTime } from '../utils/istTime'
 const TodoMonthCalendar = lazy(() => import('../components/todoComponents/TodoMonthCalendar'))
 const RoutineHeatmap = lazy(() => import('../components/todoComponents/RoutineHeatmap'))
 
-type Editor = { mode: 'todo' | 'routine'; item: Todo | Routine | null }
+type Editor = { initialDeadline?: string; mode: 'todo' | 'routine'; item: Todo | Routine | null }
 const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
 const timeLabel = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
 const priorityRank = { high: 0, medium: 1, low: 2 }
 
+function ProgressSummary({ label, done, total, color, onClick }: {
+  label: string; done: number; total: number; color: string; onClick: () => void
+}) {
+  const progress = total ? 100 * done / total : 0
+  return (
+    <ButtonBase onClick={onClick} aria-label={label + ": " + done + " of " + total + " complete"} sx={{
+      gap: .5, minWidth: 0, borderRadius: '14px', justifyContent: 'space-evenly',
+      '&:focus-visible': { outline: '2px solid ' + color }
+    }}>
+      <Box component="span" sx={{ display: 'grid', position: 'relative', placeItems: 'center', flexShrink: 0 }}>
+        <CircularProgress aria-hidden variant="determinate" value={100} size={52} thickness={4} sx={{ color, opacity: .16 }} />
+        <CircularProgress aria-hidden variant="determinate" value={progress} size={52} thickness={4} sx={{
+          position: 'absolute', color, filter: 'drop-shadow(0 0 4px ' + color + '55)',
+          '& circle': { strokeLinecap: 'round' },
+          '@media (prefers-reduced-motion: reduce)': { '& circle': { transition: 'none' } }
+        }} />
+        <Typography component="span" fontSize={12} fontWeight={800} color={color} sx={{ position: 'absolute' }}>
+          {Math.round(progress)}%
+        </Typography>
+      </Box>
+      <Box component="span" sx={{ textAlign: 'left' }}>
+        <Typography component="span" display="block" fontSize={13} color={color} fontWeight={600}>{label}</Typography>
+        <Typography component="span" fontSize={{ xs: 25, sm: 28 }} lineHeight={1.2} fontWeight={800}>{done}
+          <Typography component="span" variant="body2" color="text.secondary"> / {total}</Typography>
+        </Typography>
+      </Box>
+    </ButtonBase>
+  )
+}
+
 function ItemList({ title, empty, children, action, calendar }: {
-  title: string; empty: string; children: ReactNode[]; action?: ReactNode; calendar?: ReactNode
+  title: ReactNode; empty: string; children: ReactNode[]; action?: ReactNode; calendar?: ReactNode
 }) {
   return (
     <Stack spacing={1} component="section">
@@ -53,7 +85,7 @@ function CalendarToggle({ section, active, onClick }: { section: string; active:
 }
 
 export default function TodoApp() {
-  const { loading, loadError, retryLoad, routines, todos, groups, toggleRoutine, toggleTodo, saveDb, todayStr } = useTodoStore()
+  const { loading, loadError, retryLoad, routines, todos, groups, setRoutineStatus, toggleTodo, saveDb, todayStr } = useTodoStore()
   const [tab, setTab] = useState(0)
   const [showTaskCalendar, setShowTaskCalendar] = useState(false)
   const [showRoutineCalendar, setShowRoutineCalendar] = useState(false)
@@ -71,22 +103,34 @@ export default function TodoApp() {
   const pending = useMemo(() => todos.filter(t => t.status !== 'completed').sort((a, b) =>
     (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') || priorityRank[a.priority] - priorityRank[b.priority]), [todos])
   const dueTasks = pending.filter(t => t.deadline && t.deadline <= todayStr)
-  const openRoutines = routines.filter(r => r.completedToday !== todayStr).sort((a, b) =>
+  const openRoutines = routines.filter(r => r.completedToday !== todayStr && r.missedOn !== todayStr).sort((a, b) =>
     (routineTime(todayStr, a.completeByTime) || Infinity) - (routineTime(todayStr, b.completeByTime) || Infinity) ||
     priorityRank[a.priority] - priorityRank[b.priority])
+  const missedRoutines = routines.filter(r => r.missedOn === todayStr)
   const doneRoutines = routines.filter(r => r.completedToday === todayStr)
+  // Keep cleared overdue tasks in today's total until the next day.
+  const completedDue = todos.filter(task => task.status === 'completed' && task.deadline &&
+    (task.deadline === todayStr || (task.deadline < todayStr && task.completedAt &&
+      dayjs(task.completedAt).format('YYYY-MM-DD') === todayStr))).length
+  const overdueCount = dueTasks.filter(task => task.deadline! < todayStr).length
   const doneTasks = useMemo(() => todos.filter(t => t.status === 'completed')
     .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')), [todos])
   const matches = (item: Routine | Todo) => item.title.toLowerCase().includes(deferredSearch.trim().toLowerCase()) &&
     (!selectedGroups.length || item.groupIds?.some(id => selectedGroups.includes(id)))
 
   const filteredTasks = tab === 1 ? pending.filter(matches) : []
-  const filteredRoutines = tab === 2 ? [...openRoutines, ...doneRoutines].filter(matches) : []
+  const filteredRoutines = tab === 2 ? [...openRoutines, ...missedRoutines, ...doneRoutines].filter(matches) : []
   const listLength = tab === 1 ? filteredTasks.length : tab === 2 ? filteredRoutines.length : doneTasks.length
 
   function changeTab(next: number) {
     setVisibleRows(25)
     setTab(next)
+  }
+
+  function openList(next: 1 | 2) {
+    setSearch('')
+    setSelectedGroups([])
+    changeTab(next)
   }
 
   function saveItem(item: Routine | Todo) {
@@ -129,21 +173,25 @@ export default function TodoApp() {
 
   function updateRoutineHistory(id: string, history: string[]) {
     saveDb(routines.map(r => r.id === id ? {
-      ...r, history, completedToday: history.includes(todayStr) ? todayStr : null, streak: recalcStreak(history)
+      ...r, history, missedOn: history.includes(todayStr) ? null : r.missedOn,
+      completedToday: history.includes(todayStr) ? todayStr : null, streak: recalcStreak(history)
     } : r), todos)
   }
 
   function routineRow(routine: Routine) {
     const due = routineTime(todayStr, routine.completeByTime)
     const done = routine.completedToday === todayStr
+    const missed = routine.missedOn === todayStr
     const scheduled = Number.isFinite(due)
-    const overdue = !done && scheduled && due < now
+    const overdue = !done && !missed && scheduled && due < now
     return <PremiumTaskCard key={routine.id} title={routine.title} done={done}
-      meta={scheduled ? (overdue ? 'Overdue · ' : '') + timeLabel.format(due) : 'Anytime'}
+      missed={missed} meta={missed ? "Not done" : scheduled ? (overdue ? 'Overdue · ' : '') + timeLabel.format(due) : 'Anytime'}
       groups={groups} groupIds={routine.groupIds} isOverdue={overdue}
-      isUrgent={!done && scheduled && due >= now && due - now <= 900_000}
+      isUrgent={!done && !missed && scheduled && due >= now && due - now <= 900_000}
       streak={routine.trackStreak ? routine.streak?.current : undefined} routine={routine}
-      onToggle={() => toggleRoutine(routine)} onEdit={() => setEditor({ mode: 'routine', item: routine })}
+      onToggle={() => setRoutineStatus(routine, done ? "pending" : "done")}
+      onMiss={() => setRoutineStatus(routine, missed ? "pending" : "missed")}
+      onEdit={() => setEditor({ mode: 'routine', item: routine })}
       onRoutineHistoryChange={updateRoutineHistory} />
   }
 
@@ -155,41 +203,48 @@ export default function TodoApp() {
         </Alert>
       ) : (
         <>
-          <Paper sx={{ p: 2, borderRadius: 2, backgroundImage: 'radial-gradient(ellipse at top right, rgba(77,209,215,.19), transparent 70%)' }}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} sx={{ mb: 1.5 }}>
-              <Box>
-                <Typography variant="body2" color="text.secondary">Tasks due</Typography>
-                <Typography variant="h4" fontWeight={800}>{dueTasks.length}</Typography>
-              </Box>
-              <Box>
-                <Typography variant="body2" color="text.secondary">Routines done</Typography>
-                <Typography variant="h4" fontWeight={800}>{doneRoutines.length}<Typography component="span" color="text.secondary"> / {routines.length}</Typography></Typography>
-              </Box>
-              <Stack direction="row" alignItems="center" gap={0.5}>
-                <SyncStatus source={todoSync} />
-                {supportsReminders() && <IconButton aria-label="Enable reminders" disabled={remindersBusy}
-                  onClick={enableReminders} sx={{ width: 44, height: 44 }}><NotificationsNoneRounded /></IconButton>}
-              </Stack>
-            </Stack>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-              <Button variant="contained" startIcon={<AddRounded />} onClick={() => setEditor({ mode: 'todo', item: null })}>Task</Button>
-              <Button variant="outlined" startIcon={<AddRounded />} onClick={() => setEditor({ mode: 'routine', item: null })}>Routine</Button>
+          <Paper sx={{
+            p: 1.25, borderRadius: '24px', display: 'grid', gap: 1,
+            gridTemplateColumns: 'repeat(2, minmax(0,1fr))',
+            background: 'radial-gradient(ellipse at top left, #25507088, transparent 62%), radial-gradient(ellipse at bottom right, #16615c66, transparent 68%), #152338',
+            borderColor: '#a1dbfa30'
+          }}>
+            <ProgressSummary label="Tasks due" done={completedDue} total={completedDue + dueTasks.length}
+              color="#91e5ff" onClick={() => openList(1)} />
+            <ProgressSummary label="Routines" done={doneRoutines.length} total={routines.length}
+              color="#78efc9" onClick={() => openList(2)} />
+            <Button variant="contained" startIcon={<AddRounded />} sx={{ minHeight: 44, background: 'linear-gradient(110deg,#9be6ff,#71d7eb)' }}
+              onClick={() => setEditor({ mode: 'todo', item: null })}>Task</Button>
+            <Button variant="contained" startIcon={<AddRounded />} sx={{ minHeight: 44, background: 'linear-gradient(110deg,#91edd5,#63d7b4)' }}
+              onClick={() => setEditor({ mode: 'routine', item: null })}>Routine</Button>
+            <Box sx={{ gridColumn: '1 / -1', textAlign: 'center', lineHeight: 1, '&:empty': { display: 'none' } }}>
+              <SyncStatus source={todoSync} hideSynced />
             </Box>
           </Paper>
 
           <TodoTabs tab={tab} onChange={changeTab} />
 
           {tab === 0 && <>
-            <ItemList title="Due today or overdue" empty="You're caught up on due tasks."
-              action={<CalendarToggle section="Tasks" active={showTaskCalendar} onClick={() => setShowTaskCalendar(value => !value)} />}
+            <ItemList title={showTaskCalendar ? 'Task calendar' : <>
+              {dueTasks.length} due
+              {overdueCount > 0 && <Box component="span" sx={{
+                ml: 1, px: .75, py: .4, bgcolor: '#ff526425', color: '#ff939a', borderRadius: '8px',
+                fontSize: 12, fontWeight: 700, verticalAlign: 'middle', whiteSpace: 'nowrap'
+              }}>{overdueCount} overdue</Box>}
+            </>} empty="You're caught up on due tasks."
+              action={<Stack direction="row" gap={.5}>
+                {supportsReminders() && <IconButton aria-label="Enable reminders" disabled={remindersBusy}
+                  onClick={enableReminders} sx={{ width: 44, height: 44 }}><NotificationsNoneRounded /></IconButton>}
+                <CalendarToggle section="Tasks" active={showTaskCalendar} onClick={() => setShowTaskCalendar(value => !value)} />
+              </Stack>}
               calendar={showTaskCalendar ? <Suspense fallback={<Skeleton variant="rounded" height={140} />}>
                 <TodoMonthCalendar todos={todos} groups={groups} onToggleTodo={toggleTodo}
-                  onEditTodo={item => setEditor({ mode: 'todo', item })} onAddTodo={() => setEditor({ mode: 'todo', item: null })} />
+                  onEditTodo={item => setEditor({ mode: 'todo', item })} onAddTodo={initialDeadline => setEditor({ mode: 'todo', item: null, initialDeadline })} />
               </Suspense> : undefined}>
               {showTaskCalendar ? [] : dueTasks.slice(0, 5).map(taskRow)}
             </ItemList>
-            {!showTaskCalendar && dueTasks.length > 5 && <Button onClick={() => { setSearch(''); setSelectedGroups([]); changeTab(1) }}>See all tasks</Button>}
-            <ItemList title="Routines left today" empty={routines.length ? 'All routines complete for today.' : 'Add a routine to get started.'}
+            {!showTaskCalendar && dueTasks.length > 5 && <Button onClick={() => openList(1)}>See all tasks</Button>}
+            <ItemList title="Routines left today" empty={routines.length ? 'No routines left today.' : 'Add a routine to get started.'}
               action={<CalendarToggle section="Routines" active={showRoutineCalendar} onClick={() => setShowRoutineCalendar(value => !value)} />}
               calendar={showRoutineCalendar ? <Paper sx={{ p: 1.5 }}>
                 <Suspense fallback={<Skeleton variant="rounded" height={140} />}>
@@ -198,19 +253,16 @@ export default function TodoApp() {
               </Paper> : undefined}>
               {showRoutineCalendar ? [] : openRoutines.slice(0, 5).map(routineRow)}
             </ItemList>
-            {!showRoutineCalendar && openRoutines.length > 5 && <Button onClick={() => { setSearch(''); setSelectedGroups([]); changeTab(2) }}>See all routines</Button>}
+            {!showRoutineCalendar && openRoutines.length > 5 && <Button onClick={() => openList(2)}>See all routines</Button>}
           </>}
 
           {(tab === 1 || tab === 2) && <>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              <TextField fullWidth label={tab === 1 ? 'Search tasks' : 'Search routines'} value={search} onChange={e => setSearch(e.target.value)} />
-              {groups.length > 0 && <TextField select label="Groups" value={selectedGroups}
-                SelectProps={{ multiple: true, renderValue: value => (value as string[])
-                  .map(id => groups.find(item => item.id === id)?.name).filter(Boolean).join(', ') }}
-                onChange={e => setSelectedGroups(Array.isArray(e.target.value) ? e.target.value : e.target.value.split(',').filter(Boolean))}
-                sx={{ minWidth: 140 }}>
-                {groups.map(item => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
-              </TextField>}
+            <Stack direction="row" gap={1}>
+              <TextField type="search" label={tab === 1 ? 'Search tasks' : 'Search routines'}
+                value={search} onChange={e => setSearch(e.target.value)}
+                sx={{ flex: 1, minWidth: 0, '& .MuiOutlinedInput-root': { height: 50 },
+                  '& .MuiInputLabel-root:not(.MuiInputLabel-shrink)': { transform: 'translate(14px, 13px)' } }} />
+              {groups.length > 0 && <GroupFilter groups={groups} selected={selectedGroups} onApply={setSelectedGroups} />}
             </Stack>
             {tab === 1
               ? <ItemList title="Open tasks" empty="No matching tasks.">{filteredTasks.slice(0, visibleRows).map(taskRow)}</ItemList>
@@ -240,7 +292,7 @@ export default function TodoApp() {
         </>
       )}
 
-      {editor && <TaskEditorModal open mode={editor.mode} item={editor.item} groups={groups}
+      {editor && <TaskEditorModal open mode={editor.mode} item={editor.item} initialDeadline={editor.initialDeadline} groups={groups}
         onClose={() => setEditor(null)} onSave={saveItem} onDelete={id => {
           if (editor.mode === 'routine') saveDb(routines.filter(r => r.id !== id), todos)
           else saveDb(routines, todos.filter(t => t.id !== id))

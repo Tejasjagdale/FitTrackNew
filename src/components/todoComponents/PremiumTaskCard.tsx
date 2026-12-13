@@ -2,6 +2,7 @@ import { Box, Checkbox, Chip, IconButton, Paper, Stack, Typography } from '@mui/
 import { alpha } from '@mui/material/styles'
 import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
 import CheckRounded from '@mui/icons-material/CheckRounded'
+import CloseRounded from '@mui/icons-material/CloseRounded'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import LocalFireDepartmentRounded from '@mui/icons-material/LocalFireDepartmentRounded'
 import { useState } from 'react'
@@ -13,6 +14,8 @@ interface Props {
   done: boolean
   meta?: string
   onToggle: () => void
+  missed?: boolean
+  onMiss?: () => void
   onEdit: () => void
   groups?: Group[]
   groupIds?: string[]
@@ -26,7 +29,8 @@ interface Props {
 
 const accentColors = {
   done: '#79dcb8',
-  overdue: '#ffba91',
+  overdue: '#ff656e',
+  missed: '#b5bfd1',
   urgent: '#f8d178',
   pending: '#8fdfea'
 }
@@ -40,11 +44,11 @@ function groupAccent(id: string) {
 
 export default function PremiumTaskCard({
   title, done, meta, onToggle, onEdit, groups = [], groupIds = [], isOverdue, isUrgent,
-  streak, routine, onRoutineHistoryChange, variant = 'default'
+  streak, routine, missed, onMiss, onRoutineHistoryChange, variant = 'default'
 }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
-  const state = done ? 'done' : isOverdue ? 'overdue' : isUrgent ? 'urgent' : 'pending'
-  const status = variant === 'calendar' ? ({ done: 'Completed', overdue: 'Overdue', urgent: 'Due soon', pending: 'Pending' })[state] : meta
+  const state = done ? 'done' : missed ? 'missed' : isOverdue ? 'overdue' : isUrgent ? 'urgent' : 'pending'
+  const status = variant === 'calendar' ? ({ missed: 'Not done', done: 'Completed', overdue: 'Overdue', urgent: 'Due soon', pending: 'Pending' })[state] : meta
   const accent = accentColors[state]
   const visibleGroups = groups.filter(group => groupIds?.includes(group.id))
   const hasDetails = Boolean(status || (streak && streak > 0) || visibleGroups.length)
@@ -62,8 +66,8 @@ export default function PremiumTaskCard({
     <>
       <Paper className="fit-planner-card" elevation={0} sx={{
         position: 'relative',
-        display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) 44px', alignItems: 'center',
-        columnGap: { xs: .5, sm: 1 }, px: .5, py: variant === 'calendar' ? .5 : .75,
+        display: 'grid', gridTemplateColumns: routine ? 'minmax(0, 1fr) auto 44px' : '44px minmax(0, 1fr) 44px', alignItems: 'center',
+        columnGap: { xs: .5, sm: 1 }, pl: routine ? 1.5 : .5, pr: .5, py: variant === 'calendar' ? .5 : .75,
         borderRadius: '14px', border: '1px solid rgba(154, 194, 225, .18)',
         background: 'linear-gradient(115deg, ' + alpha(accent, .085) + ', transparent 54%), rgba(19, 31, 49, .96)',
         boxShadow: '0 3px 12px rgba(0, 0, 0, .16)',
@@ -77,8 +81,8 @@ export default function PremiumTaskCard({
           borderTopRightRadius: '4px'
         }
       }}>
-        <Checkbox checked={done} onChange={onToggle} icon={marker(false)} checkedIcon={marker(true)}
-          inputProps={{ 'aria-label': (done ? 'Reopen ' : 'Complete ') + title }} sx={{ width: 44, height: 44 }} />
+        {!routine && <Checkbox checked={done} onChange={onToggle} icon={marker(false)} checkedIcon={marker(true)}
+          inputProps={{ 'aria-label': (done ? 'Reopen ' : 'Complete ') + title }} sx={{ width: 44, height: 44 }} />}
 
         <Box
           sx={{
@@ -103,7 +107,17 @@ export default function PremiumTaskCard({
             {status && <Stack component="span" direction="row" alignItems="center" gap={.4} sx={{
               color: accent, fontSize: '.74rem', fontWeight: 650, minWidth: 0
             }}>
-              {done ? <CheckRounded sx={{ fontSize: 14 }} /> : <AccessTimeRounded sx={{ fontSize: 14 }} />}
+              {done ? <CheckRounded sx={{ fontSize: 14 }} /> : missed ? <CloseRounded sx={{ fontSize: 14 }} /> :
+                <AccessTimeRounded sx={{
+                  fontSize: 14,
+                  '@media (prefers-reduced-motion: no-preference)': {
+                    animation: isOverdue ? 'overduePulse 2s ease-in-out infinite' : undefined,
+                    '@keyframes overduePulse': {
+                      '50%': { opacity: .45, transform: 'scale(.9)' },
+                      '0%, 100%': { filter: 'drop-shadow(0 0 4px #ff364c)' }
+                    }
+                  }
+                }} />}
               {status}
             </Stack>}
             {Boolean(streak && streak > 0) && <Stack component="span" direction="row" alignItems="center" gap={.3}
@@ -119,6 +133,22 @@ export default function PremiumTaskCard({
             ))}
           </Stack>}
         </Box>
+        {routine && <Stack direction="row" role="group" aria-label={title + ' today'}
+          sx={{ bgcolor: 'rgba(4,12,26,.38)', borderRadius: '14px' }}>
+          {[
+            { label: 'Done', selected: done, action: onToggle, color: accentColors.done, Icon: CheckRounded },
+            { label: 'Not done', selected: Boolean(missed), action: onMiss, color: '#ff8891', Icon: CloseRounded }
+          ].map(({ label, selected, action, color, Icon }) => (
+            <IconButton key={label} aria-label={label + ' - ' + title} aria-pressed={selected}
+              onClick={action} sx={{
+                width: 44, height: 44, borderRadius: '13px', color: selected ? '#101d30' : color,
+                bgcolor: selected ? color : undefined,
+                '&:hover': { bgcolor: selected ? color : alpha(color, .12) }
+              }}>
+              <Icon sx={{ fontSize: 21 }} />
+            </IconButton>
+          ))}
+        </Stack>}
         <IconButton aria-label={'Edit ' + title} onClick={onEdit} sx={{
           width: 44, height: 44, color: 'text.secondary', borderRadius: '10px',
           '&:focus-visible': { outline: '2px solid ' + accent, outlineOffset: -4 }

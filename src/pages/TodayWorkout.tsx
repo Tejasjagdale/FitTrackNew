@@ -1,7 +1,7 @@
 // src/pages/TodayWorkout.tsx
 import React, { useEffect, useState } from 'react'
 import {
-  Container,
+  Container, Dialog, DialogTitle, DialogActions, Button,
   Box,
   Typography,
   CircularProgress,
@@ -27,6 +27,7 @@ import WorkoutPlayer from '../components/WorkoutPlayer'
 import TodayWorkoutCard from '../components/TodayWorkoutCard'
 
 export default function TodayWorkout() {
+  const [saveFailed, setSaveFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [workoutVariants, setWorkoutVariants] = useState<Variant[]>([])
   const [todayVariant, setTodayVariant] = useState<Variant | null>(null)
@@ -136,7 +137,7 @@ export default function TodayWorkout() {
       setIsWorkoutInProgress(false)
       setCurrentStepIndex(0)
     } catch (err) {
-      alert('Failed to sync workout.')
+      setSaveFailed(true)
     }
   }
 
@@ -180,6 +181,10 @@ export default function TodayWorkout() {
 
   return (
     <Container>
+      <Dialog open={saveFailed} onClose={() => setSaveFailed(false)}>
+        <DialogTitle>Failed to sync workout.</DialogTitle>
+        <DialogActions><Button onClick={() => setSaveFailed(false)}>Close</Button></DialogActions>
+      </Dialog>
       <Box sx={{ py: 4, textAlign: 'center' }}>
         {!alreadyDoneToday ? (
           <>

@@ -87,15 +87,42 @@ export const glassTheme = createTheme({
       }
     },
 
-    /* GLASS DIALOG */
+    // Keep the dialog focus trap and backdrop dismissal for every bottom sheet.
     MuiDialog: {
+      defaultProps: { fullWidth: true, transitionDuration: { enter: 220, exit: 150 } },
       styleOverrides: {
+        container: { alignItems: "flex-end" },
         paper: {
-          backdropFilter: "blur(22px)",
-          background: "rgba(30,41,59,0.85)",
-          border: "1px solid rgba(255,255,255,0.08)",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.55)"
+          "&&": {
+            margin: 0,
+            width: "100%",
+            height: "auto",
+            maxHeight: "86vh",
+            "@supports (height: 1dvh)": { maxHeight: "86dvh" },
+            boxSizing: "border-box",
+            padding: "0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)",
+            borderRadius: "26px 26px 0 0",
+            background: "linear-gradient(160deg, rgba(34,55,78,.98), rgba(15,26,44,.99) 60%)",
+            backdropFilter: "blur(22px)",
+            border: "1px solid rgba(170,218,247,.16)",
+            borderBottom: 0,
+            boxShadow: "0 -12px 48px rgba(0,0,0,.32)",
+            overscrollBehavior: "contain",
+            "&::before": {
+              content: '""', width: 38, height: 4, flexShrink: 0,
+              borderRadius: 4, background: "rgba(207,232,252,.38)", margin: "10px auto 4px"
+            },
+            "@media (prefers-reduced-motion: no-preference)": {
+              animation: "fitSheetEnter 280ms cubic-bezier(.2,.85,.25,1)",
+              "@keyframes fitSheetEnter": { from: { transform: "translateY(100%)" } }
+            }
+          }
         }
+      }
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: { padding: "12px 16px", flexWrap: "wrap", "& .MuiButton-root": { minHeight: 44 } }
       }
     },
 

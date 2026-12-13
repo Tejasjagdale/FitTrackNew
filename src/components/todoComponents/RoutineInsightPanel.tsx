@@ -59,14 +59,6 @@ export default function RoutineInsightDialog({
       onClose={onClose}
       fullWidth
       maxWidth="sm"
-      PaperProps={{
-        sx: {
-          borderRadius: 2,
-          background: theme.palette.background.paper,
-          border: `1px solid ${theme.palette.divider}`,
-          backdropFilter: "blur(20px)"
-        }
-      }}
     >
       <DialogContent sx={{ p: { xs: 2, sm: 2.4 } }}>
 

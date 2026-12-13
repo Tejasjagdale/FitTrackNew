@@ -6,8 +6,9 @@ interface SyncSource {
   getStatus: () => 'synced' | 'syncing' | 'pending' | 'memory-only'
 }
 
-export default function SyncStatus({ source }: { source: SyncSource }) {
+export default function SyncStatus({ source, hideSynced }: { source: SyncSource; hideSynced?: boolean }) {
   const status = useSyncExternalStore(source.subscribe, source.getStatus)
+  if (hideSynced && status === 'synced') return null
   const labels = {
     synced: 'Synced',
     syncing: 'Syncing...',

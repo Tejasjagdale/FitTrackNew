@@ -40,7 +40,7 @@ export function buildReminderItems(routines: Routine[], todos: Todo[]): Reminder
       return {
         id: 'routine:' + routine.id, title: routine.title, routine: true,
         minute: Number.isFinite(due) ? (due - dayStart) / 60_000 : defaultMinute,
-        skipDay: dateDay(routine.completedToday)
+        skipDay: dateDay(routine.completedToday ?? routine.missedOn)
       }
     }),
     ...todos.filter(todo => todo.status !== 'completed').map(todo => ({

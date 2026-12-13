@@ -44,6 +44,7 @@ import {
 
 interface Props {
   open: boolean;
+  initialDeadline?: string;
   mode: "routine" | "todo";
   item: Routine | Todo | null;
   groups: Group[];
@@ -53,7 +54,7 @@ interface Props {
 }
 
 export default function TaskEditorModal({
-  open, mode, item, groups, onClose, onSave, onDelete
+  open, mode, item, initialDeadline, groups, onClose, onSave, onDelete
 }: Props) {
 
   const [title, setTitle] = useState("");
@@ -71,11 +72,8 @@ export default function TaskEditorModal({
     setPriority((item as any)?.priority ?? "medium");
     setGroupIds((item as any)?.groupIds ?? []);
 
-    if (mode === "todo" && (item as Todo)?.deadline) {
-      setDeadline(dayjs((item as Todo).deadline));
-    } else {
-      setDeadline(null);
-    }
+    const date = (item as Todo)?.deadline ?? initialDeadline;
+    setDeadline(mode === "todo" && date ? dayjs(date) : null);
 
     if (mode === "routine" && (item as Routine)?.completeByTime) {
       const milliseconds = routineTime("2020-01-01", (item as Routine).completeByTime) - Date.parse("2020-01-01T00:00:00+05:30");
@@ -84,7 +82,7 @@ export default function TaskEditorModal({
       setTime(null);
     }
 
-  }, [item, mode]);
+  }, [item, mode, initialDeadline]);
 
   const toggleGroup = (id: string) => {
     setGroupIds(prev =>
@@ -124,6 +122,7 @@ export default function TaskEditorModal({
         trackStreak: (item as Routine)?.trackStreak ?? true,
         history: (item as Routine)?.history ?? [],
         streak: (item as Routine)?.streak ?? { current: 0, longest: 0 },
+        missedOn: (item as Routine)?.missedOn,
         completedToday: (item as Routine)?.completedToday ?? null
       });
     } else {
@@ -149,12 +148,6 @@ export default function TaskEditorModal({
           onClose={onClose}
           maxWidth="xs"
           fullWidth
-          PaperProps={{
-            sx: {
-              borderRadius: 2,
-              backdropFilter: "blur(20px)"
-            }
-          }}
         >
           <DialogTitle
             sx={{

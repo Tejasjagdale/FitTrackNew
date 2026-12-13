@@ -26,6 +26,23 @@ export function useTodoStore() {
   const [todos, setTodos] = useState<Todo[]>(initial?.todos ?? []);
   const [groups, setGroups] = useState<Group[]>(initial?.groups ?? []);
 
+  // Refresh deadlines at minute boundaries and after Android resumes.
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    let timer: number;
+    function tick() {
+      clearTimeout(timer);
+      refresh(value => value + 1);
+      timer = window.setTimeout(tick, 60000 - Date.now() % 60000);
+    }
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+
   const todayStr = todayISTString();
 
   /* ================= LOAD ================= */
@@ -92,39 +109,20 @@ export function useTodoStore() {
 
   /* ================= ROUTINE TOGGLE ================= */
 
-  const toggleRoutine = (r: Routine) => {
-    const done = r.completedToday === todayStr;
-
-    const next = routines.map((x) => {
+  const setRoutineStatus = (r: Routine, status: "done" | "missed" | "pending") => {
+    const date = todayISTString();
+    const next = routines.map(x => {
       if (x.id !== r.id) return x;
-
-      let history: string[] = x.history ?? [];
-
-      /* ❌ UNCHECK */
-      if (done) {
-        history = history.filter((d) => d !== todayStr);
-
-        return {
-          ...x,
-          completedToday: null,
-          history,
-          streak: recalcStreak(history),
-        };
-      }
-
-      /* ✅ CHECK */
-      if (!history.includes(todayStr)) {
-        history = [...history, todayStr];
-      }
-
+      const history = (x.history ?? []).filter(day => day !== date);
+      if (status === "done") history.push(date);
       return {
         ...x,
-        completedToday: todayStr,
+        completedToday: status === "done" ? date : null,
+        missedOn: status === "missed" ? date : null,
         history,
         streak: recalcStreak(history),
       };
     });
-
     saveDb(next, todos);
   };
 
@@ -155,7 +153,7 @@ export function useTodoStore() {
     todos,
     groups,
 
-    toggleRoutine,
+    setRoutineStatus,
     toggleTodo,
 
     saveDb,
