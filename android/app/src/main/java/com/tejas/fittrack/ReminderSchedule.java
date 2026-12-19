@@ -15,17 +15,16 @@ final class ReminderSchedule {
         return day * DAY_MS - INDIA_OFFSET_MS + minute * MINUTE_MS;
     }
 
-    static long next(long now, int minute, long skipDay) {
-        long day = dayOf(now);
+    static long next(long now, int minute, long skipDay, long firstDay) {
+        long day = Math.max(dayOf(now), firstDay);
         if (timeOf(day, minute) <= now) day++;
         if (day == skipDay) day++;
         return timeOf(day, minute);
     }
 
-    static long due(long now, int minute, long skipDay) {
+    static long due(long now, int minute, long skipDay, long firstDay) {
         long day = dayOf(now);
-        if (timeOf(day, minute) > now) day--;
-        if (day == skipDay) day--;
-        return timeOf(day, minute);
+        long time = timeOf(day, minute);
+        return day < firstDay || day == skipDay || time > now ? Long.MIN_VALUE : time;
     }
 }

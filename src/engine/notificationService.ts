@@ -43,7 +43,7 @@ export function buildReminderItems(routines: Routine[], todos: Todo[]): Reminder
         skipDay: dateDay(routine.completedToday ?? routine.missedOn)
       }
     }),
-    ...todos.filter(todo => todo.status !== 'completed').map(todo => ({
+    ...todos.filter(todo => todo.status !== 'completed' && dateDay(todo.deadline) > 0).map(todo => ({
       id: 'task:' + todo.id, title: todo.title, deadlineDay: dateDay(todo.deadline),
       minute: defaultMinute, routine: false
     }))
@@ -71,8 +71,8 @@ let migratedLegacy = false
 export function rescheduleAllNotifications(routines: Routine[], todos: Todo[]) {
   if (!supportsReminders()) return Promise.resolve()
   const update = queue.then(async () => {
-    if ((await LocalNotifications.checkPermissions()).display !== 'granted') return
     await plannerReminders.replace({ items: buildReminderItems(routines, todos) })
+    if ((await LocalNotifications.checkPermissions()).display !== 'granted') return
     if (!migratedLegacy) {
       const pending = await LocalNotifications.getPending()
       const old = pending.notifications.filter(({ id }) => id >= 100_000)

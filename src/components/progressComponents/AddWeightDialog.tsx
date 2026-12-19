@@ -14,7 +14,7 @@ import { getTodayIndia } from './../../data/progressUtils'
 interface WeightDialogProps {
   open: boolean
   initialDate?: string
-  initialWeight?: number
+  weights: Record<string, number>
   onClose: () => void
   onSave: (date: string, weight: number) => void
 }
@@ -22,19 +22,21 @@ interface WeightDialogProps {
 export function AddWeightDialog({
   open,
   initialDate,
-  initialWeight,
+  weights,
   onClose,
   onSave
 }: WeightDialogProps) {
   const [date, setDate] = useState<string>('')
-  const [weight, setWeight] = useState<string>('')
+  const [draft, setDraft] = useState<string>()
+  const saved = weights[date]
+  const weight = draft ?? String(saved ?? '')
 
   useEffect(() => {
     if (open) {
       setDate(initialDate || getTodayIndia())
-      setWeight(initialWeight !== undefined ? String(initialWeight) : '')
+      setDraft(undefined)
     }
-  }, [open, initialDate, initialWeight])
+  }, [open, initialDate])
 
   const handleSubmit = () => {
     const w = Number(weight)
@@ -44,14 +46,17 @@ export function AddWeightDialog({
 
   return (
     <Dialog className="fit-form-dialog" open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{initialDate ? 'Edit Weight' : 'Add Weight'}</DialogTitle>
+      <DialogTitle>{saved != null ? 'Edit Weight' : 'Add Weight'}</DialogTitle>
       <DialogContent sx={{ pt: 2 }}>
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField
             label="Date"
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value)
+              setDraft(undefined)
+            }}
             InputLabelProps={{ shrink: true }}
             fullWidth
           />
@@ -59,7 +64,8 @@ export function AddWeightDialog({
             label="Weight (kg)"
             type="number"
             value={weight}
-            onChange={(e) => setWeight(e.target.value)}
+            inputProps={{ step: 'any', inputMode: 'decimal' }}
+            onChange={(e) => setDraft(e.target.value)}
             fullWidth
           />
         </Stack>

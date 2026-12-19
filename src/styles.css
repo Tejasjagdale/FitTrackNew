@@ -295,7 +295,164 @@ body {
   color: #9de7f2;
 }
 
-.fit-main .fit-planner-card.MuiPaper-root { backdrop-filter: blur(4px) !important; }
+.exercise-filters, .exercise-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.exercise-filters .MuiInputBase-root { min-height: 46px; }
+.exercise-card {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 10px 12px 10px 10px;
+  border: 1px solid #a8d7ff30;
+  background: linear-gradient(110deg, #1c384c, #121e32 80%);
+  border-radius: 18px;
+  cursor: pointer;
+  font: inherit;
+  color: #f4fbff;
+}
+.exercise-card strong { flex: 1; overflow-wrap: anywhere; font-size: .96rem; }
+.exercise-card small, .exercise-detail small { display: block; color: #b8ccd9; margin-top: 4px; font-weight: 450; }
+.exercise-card span {
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  border-radius: 12px;
+  background: radial-gradient(circle at 25% 15%, #386678, #132237);
+  color: #99e8ee;
+  overflow: hidden;
+}
+.exercise-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: white; }
+.exercise-detail { line-height: 1.55; overflow-wrap: anywhere; }
+.exercise-detail a { color: #91e5ff; }
+.exercise-detail video, .exercise-detail img { width: 100%; max-height: 42vh; object-fit: contain; border-radius: 14px; background: #081220; }
+@media (max-width: 700px) {
+  .exercise-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 701px) {
+  .exercise-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.fit-feedback {
+  position: fixed;
+  z-index: 1400;
+  bottom: calc(var(--fit-dock-height, 12px) + 14px);
+  inset-inline: 10px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.fit-reward {
+  --accent: #84efd3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px 8px 9px;
+  color: #f5fbff;
+  background: linear-gradient(115deg, #213d50, #122137);
+  border: 1px solid var(--accent);
+  border-radius: 32px;
+  box-shadow: 0 6px 22px #0005;
+  font: 650 .94rem/1.3 Inter, system-ui, sans-serif;
+}
+.fit-reward.gold { --accent: #ffd781; background: linear-gradient(115deg, #443750, #15233a); }
+.fit-reward span {
+  display: grid;
+  position: relative;
+  place-items: center;
+  background: var(--accent);
+  color: #102638;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .exercise-card { animation: fit-deal 280ms ease-out backwards; transition: transform 140ms ease-out; }
+  .exercise-card:nth-child(3n+2) { animation-delay: 45ms; }
+  .exercise-card:nth-child(3n) { animation-delay: 90ms; }
+  .exercise-card:active { transform: scale(.97); }
+  .exercise-card img { animation: fit-deal 200ms ease-out; }
+  .exercise-detail video, .exercise-detail img { animation: fit-deal 320ms ease-out; }
+  .fit-reward { position: relative; overflow: visible; }
+  .fit-reward.gold::before {
+    content: ''; position: absolute; inset: -5px; border-radius: inherit;
+    border: 1px solid #ffd781; animation: fit-wave 780ms 160ms both;
+  }
+  .fit-orbit {
+    position: absolute; inset: -8px; border-radius: 50%;
+    background: conic-gradient(transparent 55%, #ffd781);
+    mask-image: radial-gradient(transparent 62%, black 64%);
+    animation: fit-spin 1.1s ease-out both;
+  }
+  .fit-reward.gold span::after {
+    content: ''; position: absolute; inset: -20px; border-radius: 50%;
+    background: repeating-conic-gradient(#ffe69a99 0deg 2deg, transparent 3deg 20deg);
+    mask-image: radial-gradient(transparent 39%, black 48%, transparent 70%);
+    animation: fit-sun 820ms 120ms both;
+  }
+  .fit-reward.gold::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+    background: linear-gradient(115deg, transparent 35%, #fff6, transparent 65%);
+    background-size: 100% 100%;
+    animation: fit-glint 720ms 390ms both;
+  }
+  .fit-dock a[aria-current] svg { animation: fit-pop 280ms ease-out; }
+  .fit-main .MuiButton-root:active, .fit-dock a:active { transform: scale(.97); }
+  .fit-reward { animation: fit-reward 1.9s ease-out both; }
+  .fit-reward span { animation: fit-pop 360ms 80ms both; }
+  .fit-reward i { position: absolute; width: 0; height: 0; }
+  .fit-reward i::after {
+    content: '';
+    display: block;
+    width: 4px;
+    height: 9px;
+    border-radius: 4px;
+    background: var(--accent);
+    animation: fit-spark 530ms 170ms ease-out both;
+  }
+  .fit-reward i:nth-of-type(even)::after { background: #9ceaff; animation-duration: 400ms; }
+  .fit-reward i:nth-of-type(3n)::after { background: #ffadd3; height: 5px; }
+}
+@keyframes fit-deal {
+  from { transform: translateY(9px) scale(.985); opacity: 0; }
+}
+@keyframes fit-wave {
+  from { opacity: .85; }
+  to { transform: scale(1.12, 1.5); opacity: 0; }
+}
+@keyframes fit-spin {
+  from { transform: rotate(-400deg) scale(.65); opacity: 0; }
+  40% { opacity: 1; }
+  to { transform: rotate(120deg) scale(1.15); opacity: 0; }
+}
+@keyframes fit-sun {
+  from { transform: scale(.5); opacity: 0; }
+  35% { opacity: 1; }
+  to { transform: scale(1.75) rotate(20deg); opacity: 0; }
+}
+@keyframes fit-glint {
+  from { transform: translateX(-35%) scaleX(.35); opacity: 0; }
+  50% { opacity: .7; }
+  to { transform: translateX(35%) scaleX(.35); opacity: 0; }
+}
+@keyframes fit-pop {
+  from { transform: scale(.7) rotate(-12deg); }
+  65% { transform: scale(1.13) rotate(4deg); }
+}
+@keyframes fit-reward {
+  0%, 100% { transform: translateY(10px); opacity: 0; }
+  10%, 90% { transform: translateY(0); opacity: 1; }
+}
+@keyframes fit-spark {
+  from { transform: translateY(-17px) scale(.3); opacity: 0; }
+  30% { opacity: 1; }
+  to { transform: translateY(-48px) scale(1); opacity: 0; }
+}
 
 @media (max-width: 700px) {
   :root {

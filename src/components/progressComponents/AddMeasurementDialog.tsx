@@ -48,7 +48,8 @@ function calculateFatFreeMass(weightKg?: number, bfPercent?: number) {
 interface MeasurementDialogProps {
   open: boolean;
   date?: string;
-  initial?: MeasurementsEntry;
+  measurements: Record<string, MeasurementsEntry>;
+  weights: Record<string, number>;
   onClose: () => void;
   onSave: (date: string, data: MeasurementsEntry) => void;
   profile: ProfileData;
@@ -58,21 +59,25 @@ interface MeasurementDialogProps {
 export function AddMeasurementDialog({
   open,
   date,
-  initial,
+  measurements,
+  weights,
   onClose,
   onSave,
   profile,
   latestWeight
 }: MeasurementDialogProps) {
   const [localDate, setLocalDate] = useState('');
-  const [form, setForm] = useState<MeasurementsEntry>({});
+  const [draft, setDraft] = useState<MeasurementsEntry>();
+  const saved = measurements[localDate];
+  const form = draft ?? saved ?? {};
+  const weight = weights[localDate] ?? latestWeight;
 
   useEffect(() => {
     if (open) {
       setLocalDate(date || getTodayIndia());
-      setForm(initial || {});
+      setDraft(undefined);
     }
-  }, [open, date, initial]);
+  }, [open, date]);
 
   /* -----------------------------------------
      HANDLE CHANGE (VALUES ENTERED IN INCHES)
@@ -83,8 +88,9 @@ export function AddMeasurementDialog({
       const raw = e.target.value;
       const numInches = raw === '' ? undefined : Number(raw);
 
-      setForm(prev => {
-        const updated = { ...prev, [key]: numInches };
+      setDraft(prev => {
+        const updated = { ...(prev ?? saved), [key]: numInches };
+        if (key !== 'waist' && key !== 'neck') return updated;
 
         // Convert neck/waist to cm for BF formula
         const waistCm = inToCm(updated.waist);
@@ -100,13 +106,15 @@ export function AddMeasurementDialog({
         }
 
         // Auto Fat Free Mass
-        if (latestWeight && updated.bodyFat !== undefined) {
-          const ffm = calculateFatFreeMass(latestWeight, updated.bodyFat);
+        if (weight && updated.bodyFat !== undefined) {
+          const ffm = calculateFatFreeMass(weight, updated.bodyFat);
           if (ffm && !isNaN(ffm)) {
             updated.fatFreeMass = Number(ffm.toFixed(2));
           } else {
             updated.fatFreeMass = undefined;
           }
+        } else {
+          updated.fatFreeMass = undefined;
         }
 
         return updated;
@@ -128,16 +136,19 @@ export function AddMeasurementDialog({
   return (
     <Dialog className="fit-form-dialog" open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>
-        {initial ? 'Edit Measurements' : 'Add Measurements'}
+        {saved ? 'Edit Measurements' : 'Add Measurements'}
       </DialogTitle>
 
       <DialogContent sx={{ pt: 2 }}>
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField
             label="Date"
             type="date"
             value={localDate}
-            onChange={e => setLocalDate(e.target.value)}
+            onChange={e => {
+              setLocalDate(e.target.value);
+              setDraft(undefined);
+            }}
             InputLabelProps={{ shrink: true }}
           />
 
@@ -242,7 +253,7 @@ export function AddMeasurementDialog({
 
           <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             All inputs are in inches. Body Fat % & Fat-Free Mass auto-calc from neck, waist,
-            height, and today's weight.
+            height, and the selected day's weight (or the latest available weight).
           </Typography>
         </Stack>
       </DialogContent>

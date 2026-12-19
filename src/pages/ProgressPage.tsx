@@ -43,6 +43,7 @@ import {
 } from '../data/progressUtils'
 
 import { AddWeightDialog } from '../components/progressComponents/AddWeightDialog'
+import { useCelebration } from '../components/useCelebration'
 import { AddMeasurementDialog } from '../components/progressComponents/AddMeasurementDialog'
 import { MetricChartCard } from '../components/progressComponents/MetricChartCard'
 import MonitorWeightOutlined from '@mui/icons-material/MonitorWeightOutlined'
@@ -73,6 +74,7 @@ export default function ProgressDashboardPage() {
   const [measurements, setMeasurements] =
     useState<Record<string, MeasurementsEntry>>({})
   const [workouts, setWorkouts] = useState<WorkoutLogEntry[]>([])
+  const { celebrate, feedback } = useCelebration()
   const [weightDialogOpen, setWeightDialogOpen] = useState(false)
   const [editingWeightDate, setEditingWeightDate] = useState<string | undefined>()
 
@@ -278,17 +280,19 @@ export default function ProgressDashboardPage() {
         )}
       </Stack>
 
+      {feedback}
       {/* DIALOGS */}
       <AddWeightDialog
         open={weightDialogOpen}
         initialDate={editingWeightDate}
-        initialWeight={editingWeightDate ? dailyWeight[editingWeightDate] : undefined}
+        weights={dailyWeight}
         onClose={() => {
           setWeightDialogOpen(false)
           setEditingWeightDate(undefined)
         }}
         onSave={(date, weight) => {
           updateWeight(date, weight)
+          celebrate(dailyWeight[date] != null ? 'Weight updated' : 'Weight logged')
           setWeightDialogOpen(false)
           setEditingWeightDate(undefined)
         }}
@@ -297,13 +301,15 @@ export default function ProgressDashboardPage() {
       <AddMeasurementDialog
         open={measurementDialogOpen}
         date={editingMeasurementDate}
-        initial={editingMeasurementDate ? measurements[editingMeasurementDate] : undefined}
+        measurements={measurements}
+        weights={dailyWeight}
         onClose={() => {
           setMeasurementDialogOpen(false)
           setEditingMeasurementDate(undefined)
         }}
         onSave={(date, data) => {
           updateMeasurement(date, data)
+          celebrate(measurements[date] ? 'Measurements updated' : 'Measurements logged')
           setMeasurementDialogOpen(false)
           setEditingMeasurementDate(undefined)
         }}

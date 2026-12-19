@@ -11,6 +11,7 @@ import ViewAgendaOutlined from '@mui/icons-material/ViewAgendaOutlined'
 import AddRounded from '@mui/icons-material/AddRounded'
 import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded'
 import SyncStatus from '../components/SyncStatus'
+import { useCelebration } from '../components/useCelebration'
 import { useTodoStore } from '../components/hooks/useTodoStore'
 import GroupListView from '../components/todoComponents/GroupListView'
 import GroupFilter from '../components/todoComponents/GroupFilter'
@@ -86,6 +87,7 @@ function CalendarToggle({ section, active, onClick }: { section: string; active:
 }
 
 export default function TodoApp() {
+  const { celebrate, feedback } = useCelebration()
   const { loading, loadError, retryLoad, routines, todos, groups, setRoutineStatus, toggleTodo, saveDb, todayStr } = useTodoStore()
   const [params, setParams] = useSearchParams()
   const requestedTab = Number(params.get('tab'))
@@ -159,12 +161,19 @@ export default function TodoApp() {
       const latest = getTodoData()
       await rescheduleAllNotifications(latest.routines, latest.todos)
       setNeedsExactPermission(await needsPreciseReminders())
-      setReminderMessage('Daily reminders enabled.')
+      setReminderMessage('Routine reminders enabled. Overdue tasks alert daily at 9 AM IST.')
     } catch {
       setReminderMessage('Could not schedule reminders. Try again.')
     } finally {
       setRemindersBusy(false)
     }
+  }
+
+  function toggleTask(task: Todo) {
+    toggleTodo(task)
+    if (task.status === 'completed') return
+    const cleared = dueTasks.length === 1 && dueTasks[0].id === task.id
+    celebrate(cleared ? 'All due tasks complete!' : 'Task complete', cleared)
   }
 
   function taskRow(task: Todo) {
@@ -175,7 +184,7 @@ export default function TodoApp() {
       Number.isFinite(due) ? 'Due ' + dateLabel.format(due) : 'No deadline'
     return <PremiumTaskCard key={task.id} title={task.title} done={done} meta={meta} groups={groups}
       groupIds={task.groupIds} isOverdue={overdue}
-      onToggle={() => toggleTodo(task)} onEdit={() => setEditor({ mode: 'todo', item: task })} />
+      onToggle={() => toggleTask(task)} onEdit={() => setEditor({ mode: 'todo', item: task })} />
   }
 
   function updateRoutineHistory(id: string, history: string[]) {
@@ -196,7 +205,15 @@ export default function TodoApp() {
       groups={groups} groupIds={routine.groupIds} isOverdue={overdue}
       isUrgent={!done && !missed && scheduled && due >= now && due - now <= 900_000}
       streak={routine.trackStreak ? routine.streak?.current : undefined} routine={routine}
-      onToggle={() => setRoutineStatus(routine, done ? "pending" : "done")}
+      onToggle={() => {
+        setRoutineStatus(routine, done ? "pending" : "done")
+        if (done) return
+        const allDone = doneRoutines.length + 1 === routines.length
+        const streak = routine.trackStreak ? recalcStreak([...(routine.history ?? []), todayStr]).current : 0
+        if (allDone) celebrate('All routines complete!', true)
+        else if (streak > 1) celebrate(streak + '-day streak!', streak % 7 === 0)
+        else celebrate('Routine complete')
+      }}
       onMiss={() => setRoutineStatus(routine, missed ? "pending" : "missed")}
       onEdit={() => setEditor({ mode: 'routine', item: routine })}
       onRoutineHistoryChange={updateRoutineHistory} />
@@ -245,7 +262,7 @@ export default function TodoApp() {
                 <CalendarToggle section="Tasks" active={showTaskCalendar} onClick={() => setShowTaskCalendar(value => !value)} />
               </Stack>}
               calendar={showTaskCalendar ? <Suspense fallback={<Skeleton variant="rounded" height={140} />}>
-                <TodoMonthCalendar todos={todos} groups={groups} onToggleTodo={toggleTodo}
+                <TodoMonthCalendar todos={todos} groups={groups} onToggleTodo={toggleTask}
                   onEditTodo={item => setEditor({ mode: 'todo', item })} onAddTodo={initialDeadline => setEditor({ mode: 'todo', item: null, initialDeadline })} />
               </Suspense> : undefined}>
               {showTaskCalendar ? [] : dueTasks.slice(0, 5).map(taskRow)}
@@ -309,6 +326,7 @@ export default function TodoApp() {
         saveDb(routines, todos, [...groups, item])
         setGroupModalOpen(false)
       }} />
+      {feedback}
       <Snackbar open={Boolean(reminderMessage)} message={reminderMessage} autoHideDuration={needsExactPermission ? 10000 : 5000}
         onClose={() => { setReminderMessage(''); setNeedsExactPermission(false) }}
         action={needsExactPermission && (

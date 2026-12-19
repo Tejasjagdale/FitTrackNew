@@ -145,9 +145,26 @@ const applyCellStyle = (color: string) => ({
   alignItems: "center"
 });
 
-/* -------------------------------------------------------
-   SELECT DROPDOWN FOR HEALTH GRID
--------------------------------------------------------- */
+// Keep partial input like "11." intact until the grid commits the edit.
+const decimalColumn = {
+  editable: true,
+  renderEditCell: ({ id, field, value, api, error }: GridRenderEditCellParams) => (
+    <TextField
+      fullWidth autoFocus size="small" value={value ?? ""} error={Boolean(error)}
+      inputProps={{ inputMode: "decimal", "aria-label": field }}
+      onChange={event => api.setEditCellValue({ id, field, value: event.target.value })}
+    />
+  ),
+  preProcessEditCellProps: ({ props }) => {
+    const text = String(props.value ?? "").trim();
+    const valid = /^(?:\d+[.,]?\d*|[.,]\d+)$/.test(text) && Number.isFinite(Number(text.replace(",", ".")));
+    return { ...props, error: !valid };
+  },
+  valueSetter: (value: unknown, row, column) => ({
+    ...row, [column.field]: Number(String(value).replace(",", "."))
+  })
+} satisfies Partial<GridColDef>;
+
 function SelectEditCell(params: GridRenderEditCellParams) {
   const { id, field, value, api } = params;
 
@@ -201,7 +218,7 @@ export default function ProgressHistoryGrid({
 
   const weightCols: GridColDef[] = [
     { field: "date", headerName: "Date", width: 120 },
-    { field: "weight", headerName: "Weight", width: 120, editable: true }
+    { field: "weight", headerName: "Weight", width: 120, ...decimalColumn }
   ];
 
   /* ------------------------ MEASUREMENTS ------------------------ */
@@ -227,8 +244,7 @@ export default function ProgressHistoryGrid({
       field: key,
       headerName: key,
       width: 110,
-      editable: true,
-      valueParser: (v: any) => Number(v) || 0
+      ...decimalColumn
     }))
   ];
 
@@ -403,11 +419,8 @@ export default function ProgressHistoryGrid({
           pageSizeOptions={[7]}
           initialState={{ pagination: { paginationModel: { pageSize: 7, page: 0 } } }}
           processRowUpdate={row => {
-            const updated: any = {};
-            measurementKeys.forEach(k => {
-              updated[k] = Number(row[k]) || 0;
-            });
-            onUpdateMeasurement(row.id, updated);
+            const { id, date, ...updated } = row;
+            onUpdateMeasurement(id, updated);
             return row;
           }}
         />

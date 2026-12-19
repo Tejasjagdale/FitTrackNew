@@ -1,443 +1,115 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
-    Box,
-    Grid,
-    Card,
-    Typography,
-    TextField,
-    Chip,
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    Button,
-    Stack,
-    MenuItem,
-    CircularProgress,
-    Pagination,
-} from "@mui/material";
+import { useEffect, useState } from 'react'
+import { Alert, Button, Dialog, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Stack, TextField } from '@mui/material'
+import Close from '@mui/icons-material/Close'
+import Refresh from '@mui/icons-material/Refresh'
+import FitnessCenter from '@mui/icons-material/FitnessCenter'
+import PlayArrow from '@mui/icons-material/PlayArrow'
+import { cachedExercises, loadExercises, source, type Exercise } from '../data/exerciseDatabaseService'
 
-import CloseIcon from "@mui/icons-material/Close";
-import SearchIcon from "@mui/icons-material/Search";
-
-/* --------------------------------------------------------
-   Your unified ExerciseItem model (UI formatted)
---------------------------------------------------------- */
-interface ExerciseItem {
-    srno: number;
-    exc_name: string;
-    video_src: string;
-    og_link: string;
-    slug: string;
-    ext_img: string[];
-    muscle_img: string;
-    instructions: string[];
-    related_excercises: { name: string }[];
-    short_desc: string;
-    benifits: string[];
-    Type: string;
-    Main_Muscle_Worked: string;
-    Equipment: string;
-    Level: string;
+const licenses: Record<number, [string, string]> = {
+  1: ['CC BY-SA 3.0', 'https://creativecommons.org/licenses/by-sa/3.0/'],
+  2: ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
+  3: ['CC0', 'https://creativecommons.org/publicdomain/zero/1.0/'],
+  4: ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+  5: ['ODbL', 'https://opendatacommons.org/licenses/odbl/']
 }
 
-/* --------------------------------------------------------
-   Helper: Remove HTML from WGER description
---------------------------------------------------------- */
-const stripHTML = (html: string = "") =>
-    html.replace(/<\/?[^>]+(>|$)/g, "").trim();
+function Credit({ item }: { item: Pick<Exercise, 'author' | 'license'> }) {
+  const license = licenses[item.license]
+  return <small>{item.author} {license && <a href={license[1]} target="_blank" rel="noreferrer">{license[0]}</a>}</small>
+}
 
+function Details({ item, close }: { item: Exercise; close: () => void }) {
+  const [failed, setFailed] = useState(false)
+  return <Dialog open onClose={close} fullWidth maxWidth="sm" className="fit-form-dialog">
+    <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+      {item.name}<IconButton aria-label="Close exercise" onClick={close}><Close /></IconButton>
+    </DialogTitle>
+    <DialogContent className="exercise-detail">
+      <p>{[item.category, ...item.muscles, ...item.equipment].join(' · ')}</p>
+      {item.video && !failed && <>
+        <video controls playsInline preload="none" poster={item.image?.url} src={item.video.url} onError={() => setFailed(true)} />
+        <Credit item={item.video} />
+      </>}
+      {failed && <p>Video unavailable. Try again when connected.</p>}
+      {item.image && <>
+        {(!item.video || failed) && <img src={item.image.url} alt={item.name} onError={e => { e.currentTarget.hidden = true }} />}
+        <Credit item={item.image} />
+      </>}
+      {item.steps.map((line, index) => <p key={index}>{line}</p>)}
+      {!item.steps.length && <p>No written instructions available.</p>}
+      <a href={source + item.id + '/'} target="_blank" rel="noreferrer">wger</a> · <Credit item={item} />
+    </DialogContent>
+  </Dialog>
+}
+
+const batch = 12
 export default function ExerciseDatabasePage() {
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState(cachedExercises)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [retry, setRetry] = useState(0)
+  const [selected, select] = useState<Exercise>()
+  const [search, setSearch] = useState('')
+  const [muscle, setMuscle] = useState('')
+  const [equipment, setEquipment] = useState('')
+  const [category, setCategory] = useState('')
+  const [videos, setVideos] = useState(false)
+  const [limit, setLimit] = useState(batch)
 
-    const [search, setSearch] = useState("");
-    const [data, setData] = useState<ExerciseItem[]>([]);
-    const [selected, setSelected] = useState<ExerciseItem | null>(null);
+  useEffect(() => {
+    const controller = new AbortController()
+    setStatus('loading')
+    loadExercises(controller.signal, setData, retry > 0).then(
+      () => { if (!controller.signal.aborted) setStatus('ready') },
+      () => { if (!controller.signal.aborted) setStatus('error') }
+    )
+    return () => controller.abort()
+  }, [retry])
 
-    const [muscleFilter, setMuscleFilter] = useState("");
-    const [equipmentFilter, setEquipmentFilter] = useState("");
-    const [levelFilter, setLevelFilter] = useState("");
-    const [typeFilter, setTypeFilter] = useState("");
+  const query = search.trim().toLowerCase()
+  const matches = data.filter(x => (!videos || x.video) && (!category || category === x.category)
+    && (!muscle || x.muscles.includes(muscle)) && (!equipment || x.equipment.includes(equipment))
+    && (!query || [x.name, x.category, ...x.muscles, ...x.equipment].join(' ').toLowerCase().includes(query)))
 
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(12);
+  function filter(label: string, value: string, set: (v: string) => void, values: string[]) {
+    return <TextField select label={label} value={value} size="small" fullWidth
+      onChange={e => { set(e.target.value); setLimit(batch) }}>
+      <MenuItem value="">All</MenuItem>
+      {[...new Set(values)].sort().map(name => <MenuItem key={name} value={name}>{name}</MenuItem>)}
+    </TextField>
+  }
 
-    /* ------------------------------------------------------
-       WGER API requires lookup tables:
-       - muscles
-       - equipment
-       - categories
-    ------------------------------------------------------- */
-    const [muscleMap, setMuscleMap] = useState<Record<number, string>>({});
-    const [equipmentMap, setEquipmentMap] = useState<Record<number, string>>({});
-    const [categoryMap, setCategoryMap] = useState<Record<number, string>>({});
-
-    /* ------------------------------------------------------
-       Fetch all WGER datasets and map them to your format
-    ------------------------------------------------------- */
-    useEffect(() => {
-        const load = async () => {
-            try {
-                const [exercisesRes, imagesRes, musclesRes, eqRes, catRes] =
-                    await Promise.all([
-                        fetch("https://wger.de/api/v2/exercise/?language=2&limit=500"),
-                        fetch("https://wger.de/api/v2/exerciseimage/?limit=1000"),
-                        fetch("https://wger.de/api/v2/muscle/?limit=200"),
-                        fetch("https://wger.de/api/v2/equipment/?limit=200"),
-                        fetch("https://wger.de/api/v2/exercisecategory/?limit=200"),
-                    ]);
-
-                const exJson = await exercisesRes.json();
-                const imgJson = await imagesRes.json();
-                const musJson = await musclesRes.json();
-                const eqJson = await eqRes.json();
-                const catJson = await catRes.json();
-
-                /* --------------------------
-                   Build lookup maps
-                --------------------------- */
-                const mm: Record<number, string> = {};
-                musJson.results.forEach((m: any) => {
-                    mm[m.id] = m.name;
-                });
-
-                const em: Record<number, string> = {};
-                eqJson.results.forEach((e: any) => {
-                    em[e.id] = e.name;
-                });
-
-                const cm: Record<number, string> = {};
-                catJson.results.forEach((c: any) => {
-                    cm[c.id] = c.name;
-                });
-
-                setMuscleMap(mm);
-                setEquipmentMap(em);
-                setCategoryMap(cm);
-
-                /* --------------------------
-                   Map exercise images
-                --------------------------- */
-                const imgMap: Record<number, string[]> = {};
-                imgJson.results.forEach((img: any) => {
-                    if (!imgMap[img.exercise]) imgMap[img.exercise] = [];
-                    imgMap[img.exercise].push(img.image);
-                });
-
-                /* --------------------------
-                   Map exercises to UI model
-                --------------------------- */
-                const mapped: ExerciseItem[] = exJson.results.map(
-                    (ex: any, index: number) => ({
-                        srno: index + 1,
-                        exc_name: ex.name || "Unknown Exercise",
-                        slug: "wger-" + ex.id,
-                        og_link: `https://wger.de/en/exercise/${ex.id}`,
-
-                        video_src:
-                            "https://www.youtube.com/results?search_query=" +
-                            encodeURIComponent(ex.name),
-
-                        ext_img: imgMap[ex.id] || [],
-                        muscle_img: imgMap[ex.id]?.[0] || "",
-
-                        instructions: ex.description
-                            ? [stripHTML(ex.description)]
-                            : [],
-
-                        short_desc: stripHTML(ex.description).slice(0, 200) + "...",
-
-                        /* No related exercises in API */
-                        related_excercises: [],
-                        benifits: [],
-
-                        Type: cm[ex.category] || "General",
-
-                        Main_Muscle_Worked:
-                            ex.muscles?.length
-                                ? mm[ex.muscles[0]] || "General"
-                                : "General",
-
-                        Equipment:
-                            ex.equipment?.length
-                                ? em[ex.equipment[0]] || "None"
-                                : "None",
-
-                        Level: "Intermediate", // static because API doesn't expose level
-                    })
-                );
-
-                setData(mapped);
-            } catch (err) {
-                console.error(err);
-                setError("Failed to load WGER exercise data");
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        load();
-    }, []);
-
-    /* ------------------------------------------------------
-       Reset pagination when filters change
-    ------------------------------------------------------- */
-    useEffect(
-        () => setPage(1),
-        [search, muscleFilter, equipmentFilter, levelFilter, typeFilter, pageSize]
-    );
-
-    /* ------------------------------------------------------
-       Filtering logic
-    ------------------------------------------------------- */
-    const filtered = useMemo(() => {
-        const s = search.toLowerCase();
-
-        return data.filter((ex) => {
-            if (s && !ex.exc_name.toLowerCase().includes(s)) return false;
-            if (muscleFilter && ex.Main_Muscle_Worked !== muscleFilter) return false;
-            if (equipmentFilter && ex.Equipment !== equipmentFilter) return false;
-            if (typeFilter && ex.Type !== typeFilter) return false;
-            if (levelFilter && ex.Level !== levelFilter) return false;
-            return true;
-        });
-    }, [data, search, muscleFilter, equipmentFilter, levelFilter, typeFilter]);
-
-    const totalPages = Math.ceil(filtered.length / pageSize);
-    const pageData = filtered.slice((page - 1) * pageSize, page * pageSize);
-
-    /* Filter lists */
-    const muscles = Array.from(new Set(data.map((d) => d.Main_Muscle_Worked)));
-    const equipments = Array.from(new Set(data.map((d) => d.Equipment)));
-    const types = Array.from(new Set(data.map((d) => d.Type)));
-
-    /* ------------------------------------------------------
-       Loading & Error UI
-    ------------------------------------------------------- */
-    if (loading)
-        return (
-            <Box sx={{ p: 4, textAlign: "center" }}>
-                <CircularProgress />
-            </Box>
-        );
-
-    if (error)
-        return (
-            <Box sx={{ p: 4, textAlign: "center" }}>
-                <Typography color="error">{error}</Typography>
-            </Box>
-        );
-
-    /* ------------------------------------------------------
-       MAIN UI
-    ------------------------------------------------------- */
-    return (
-        <Box sx={{ p: 3 }}>
-            {/* HEADER */}
-            <Box className="glass-card" sx={{ p: 3, mb: 4, borderRadius: 4 }}>
-                <Typography variant="h4" sx={{ fontWeight: 700, mb: 2 }}>
-                    Exercise Library
-                </Typography>
-
-                <Typography variant="body1" sx={{ opacity: 0.8, mb: 3 }}>
-                    Browse, filter, and learn how to perform every exercise.
-                </Typography>
-
-                <Grid container spacing={2}>
-                    {/* SEARCH */}
-                    <Grid item xs={12} md={6}>
-                        <Box sx={{ display: "flex", alignItems: "center" }}>
-                            <SearchIcon sx={{ mr: 1, opacity: 0.7 }} />
-                            <TextField
-                                fullWidth
-                                label="Search Exercises"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                        </Box>
-                    </Grid>
-
-                    {/* FILTERS */}
-                    <Grid item xs={12} md={6}>
-                        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-                            {/* Muscle */}
-                            <TextField
-                                select
-                                size="small"
-                                label="Muscle"
-                                value={muscleFilter}
-                                onChange={(e) => setMuscleFilter(e.target.value)}
-                                sx={{ minWidth: 130 }}
-                                SelectProps={{ displayEmpty: true }}
-                            >
-                                <MenuItem value="">
-                                    <em>All</em>
-                                </MenuItem>
-                                {muscles.map((m) => (
-                                    <MenuItem key={m} value={m}>
-                                        {m}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
-
-                            {/* Equipment */}
-                            <TextField
-                                select
-                                size="small"
-                                label="Equipment"
-                                value={equipmentFilter}
-                                onChange={(e) => setEquipmentFilter(e.target.value)}
-                                sx={{ minWidth: 130 }}
-                                SelectProps={{ displayEmpty: true }}
-                            >
-                                <MenuItem value="">
-                                    <em>All</em>
-                                </MenuItem>
-                                {equipments.map((e) => (
-                                    <MenuItem key={e} value={e}>
-                                        {e}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
-
-                            {/* Type */}
-                            <TextField
-                                select
-                                size="small"
-                                label="Type"
-                                value={typeFilter}
-                                onChange={(e) => setTypeFilter(e.target.value)}
-                                sx={{ minWidth: 130 }}
-                                SelectProps={{ displayEmpty: true }}
-                            >
-                                <MenuItem value="">
-                                    <em>All</em>
-                                </MenuItem>
-                                {types.map((t) => (
-                                    <MenuItem key={t} value={t}>
-                                        {t}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
-
-                            {/* Page Size */}
-                            <TextField
-                                select
-                                size="small"
-                                label="Items Per Page"
-                                value={pageSize}
-                                onChange={(e) => setPageSize(Number(e.target.value))}
-                                sx={{ width: 120 }}
-                            >
-                                {[12, 24, 48, 96].map((n) => (
-                                    <MenuItem key={n} value={n}>
-                                        {n}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
-                        </Stack>
-                    </Grid>
-                </Grid>
-            </Box>
-
-            {/* GRID */}
-            <Grid container spacing={3}>
-                {pageData.map((ex) => (
-                    <Grid item xs={12} sm={6} md={4} key={ex.slug}>
-                        <Card
-                            className="glass-card"
-                            onClick={() => setSelected(ex)}
-                            sx={{
-                                p: 2,
-                                cursor: "pointer",
-                                transition: "0.2s",
-                                "&:hover": { transform: "scale(1.03)" },
-                                height: "100%",
-                            }}
-                        >
-                            <img
-                                src={ex.ext_img?.[0] || "/placeholder.png"}
-                                alt={ex.exc_name}
-                                style={{
-                                    width: "100%",
-                                    borderRadius: 12,
-                                    marginBottom: 12,
-                                    height: 180,
-                                    objectFit: "cover",
-                                }}
-                            />
-
-                            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                                {ex.exc_name}
-                            </Typography>
-
-                            <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap" }}>
-                                <Chip label={ex.Main_Muscle_Worked} size="small" color="primary" />
-                                <Chip label={ex.Equipment} size="small" variant="outlined" />
-                                <Chip label={ex.Type} size="small" />
-                            </Stack>
-                        </Card>
-                    </Grid>
-                ))}
-            </Grid>
-
-            {/* PAGINATION */}
-            <Box sx={{ mt: 4, display: "flex", justifyContent: "center" }}>
-                <Pagination
-                    count={totalPages}
-                    page={page}
-                    onChange={(_, v) => setPage(v)}
-                    size="large"
-                    color="primary"
-                />
-            </Box>
-
-            {/* MODAL */}
-            {selected && (
-                <Dialog open fullWidth maxWidth="md" onClose={() => setSelected(null)}>
-                    <DialogTitle sx={{ fontWeight: 700 }}>
-                        {selected.exc_name}
-                        <Button
-                            sx={{ float: "right" }}
-                            onClick={() => setSelected(null)}
-                            startIcon={<CloseIcon />}
-                        >
-                            Close
-                        </Button>
-                    </DialogTitle>
-
-                    <DialogContent sx={{ pb: 4 }}>
-                        <img
-                            src={selected.ext_img?.[0]}
-                            style={{
-                                width: "100%",
-                                borderRadius: 12,
-                                marginBottom: 20,
-                            }}
-                        />
-
-                        <Typography variant="h6">Instructions</Typography>
-                        <ul>
-                            {selected.instructions.map((s, i) => (
-                                <li key={i}>{s}</li>
-                            ))}
-                        </ul>
-
-                        <Typography variant="h6" sx={{ mt: 3 }}>
-                            Video
-                        </Typography>
-
-                        <a
-                            target="_blank"
-                            rel="noreferrer"
-                            href={selected.video_src}
-                            style={{ color: "#4af" }}
-                        >
-                            Search on YouTube →
-                        </a>
-                    </DialogContent>
-                </Dialog>
-            )}
-        </Box>
-    );
+  return <Stack spacing={2} sx={{ maxWidth: 940, mx: 'auto', pt: 1 }}>
+    <TextField label="Search exercises" type="search" value={search}
+      onChange={e => { setSearch(e.target.value); setLimit(batch) }} />
+    <div className="exercise-filters">
+      {filter('Muscle', muscle, setMuscle, data.flatMap(x => x.muscles))}
+      {filter('Equipment', equipment, setEquipment, data.flatMap(x => x.equipment))}
+      {filter('Body area', category, setCategory, data.map(x => x.category))}
+      <Button variant={videos ? 'contained' : 'outlined'} aria-pressed={videos} startIcon={<PlayArrow />}
+        onClick={() => { setVideos(!videos); setLimit(batch) }}>Video only</Button>
+    </div>
+    {status === 'loading' && <LinearProgress aria-label="Loading exercises" />}
+    {status === 'error' && <Alert severity="warning" action={<Button onClick={() => setRetry(retry + 1)}>Retry</Button>}>
+      {data.length ? 'Refresh interrupted. Showing available exercises.' : 'Could not load exercises.'}
+    </Alert>}
+    <Stack direction="row" alignItems="center" justifyContent="space-between">
+      <small>{matches.length} exercises · wger</small>
+      <IconButton aria-label="Refresh exercises" disabled={status === 'loading'} onClick={() => setRetry(retry + 1)}>
+        <Refresh />
+      </IconButton>
+      <Button onClick={() => { setSearch(''); setCategory(''); setMuscle(''); setEquipment(''); setVideos(false); setLimit(batch) }}>Clear filters</Button>
+    </Stack>
+    {!matches.length && status === 'ready' && <p>No matches. Try another muscle or clear filters.</p>}
+    <div className="exercise-grid">
+      {matches.slice(0, limit).map(x => <button key={x.id} className="exercise-card" onClick={() => select(x)}>
+        <span><FitnessCenter />{x.image && <img loading="lazy" decoding="async" alt="" src={x.image.thumb}
+          onError={e => { e.currentTarget.hidden = true }} />}</span>
+        <strong>{x.name}<small>{[x.category, ...x.equipment].join(' · ')}</small></strong>
+        {x.video && <PlayArrow color="primary" titleAccess="Video available" />}
+      </button>)}
+    </div>
+    {matches.length > limit && <Button variant="outlined" onClick={() => setLimit(limit + batch)}>Show more</Button>}
+    {selected && <Details item={selected} close={() => select(undefined)} />}
+  </Stack>
 }

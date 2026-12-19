@@ -1,4 +1,12 @@
 import { createTheme } from "@mui/material/styles";
+import type {} from "@mui/x-date-pickers/themeAugmentation";
+
+const mobile = "@media (max-width: 700px)"
+const pickerDefaults = { desktopModeMediaQuery: "@media (min-width: 701px)" }
+const dialogBackground = [
+  "radial-gradient(ellipse at top left, rgba(75, 197, 194, .14), transparent 58%)",
+  "linear-gradient(150deg, #1c3047, #122137 55%, #101a2d)"
+].join(", ")
 
 const dropdownSurface = {
   background: 'rgba(20, 33, 52, .98)',
@@ -39,6 +47,17 @@ export const glassTheme = createTheme({
   components: {
     MuiMenu: { styleOverrides: { paper: dropdownSurface } },
     MuiAutocomplete: { styleOverrides: { paper: dropdownSurface } },
+    MuiDatePicker: { defaultProps: pickerDefaults },
+    MuiTimePicker: { defaultProps: pickerDefaults },
+    MuiPickerPopper: {
+      styleOverrides: {
+        paper: {
+          background: dialogBackground,
+          border: "1px solid rgba(156, 225, 236, .28)",
+          boxShadow: "0 14px 36px rgba(2, 8, 18, .55)"
+        }
+      }
+    },
 
     /* GLOBAL SURFACE STYLE */
     MuiPaper: {
@@ -87,13 +106,19 @@ export const glassTheme = createTheme({
       }
     },
 
-    // Keep the dialog focus trap and backdrop dismissal for every bottom sheet.
+    // Use the standard centered dialog above the phone breakpoint.
     MuiDialog: {
       defaultProps: { fullWidth: true, transitionDuration: { enter: 220, exit: 150 } },
       styleOverrides: {
-        container: { alignItems: "flex-end" },
+        container: { [mobile]: { alignItems: "flex-end" } },
         paper: {
           "&&": {
+            background: dialogBackground,
+            border: "1px solid rgba(170,218,247,.16)",
+            boxShadow: "0 12px 48px rgba(0,0,0,.32)",
+            overscrollBehavior: "contain"
+          },
+          [mobile]: {
             margin: 0,
             width: "100%",
             height: "auto",
@@ -102,12 +127,9 @@ export const glassTheme = createTheme({
             boxSizing: "border-box",
             padding: "0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)",
             borderRadius: "26px 26px 0 0",
-            background: "linear-gradient(160deg, rgba(34,55,78,.98), rgba(15,26,44,.99) 60%)",
-            backdropFilter: "blur(22px)",
-            border: "1px solid rgba(170,218,247,.16)",
-            borderBottom: 0,
+            // Leave the full 320px available to the calendar on narrow phones.
+            "&&": { borderWidth: "1px 0 0" },
             boxShadow: "0 -12px 48px rgba(0,0,0,.32)",
-            overscrollBehavior: "contain",
             "&::before": {
               content: '""', width: 38, height: 4, flexShrink: 0,
               borderRadius: 4, background: "rgba(207,232,252,.38)", margin: "10px auto 4px"

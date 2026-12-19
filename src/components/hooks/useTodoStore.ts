@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { retainTasks } from "../../data/taskRetention";
 
 import {
   loadTodoData,
@@ -52,8 +53,16 @@ export function useTodoStore() {
 
     async function load() {
       try {
-        const db = await loadTodoData();
+        await loadTodoData();
         if (cancelled) return;
+
+        // Refresh before pruning on open and on the first tick of each IST day.
+        const db = getTodoData();
+        const retained = retainTasks(db.todos, todayStr);
+        if (retained.length !== db.todos.length) {
+          saveDb(db.routines, retained, db.groups);
+          return;
+        }
 
         setRoutines(db.routines);
         setTodos(db.todos);
@@ -71,7 +80,7 @@ export function useTodoStore() {
 
     void load();
     return () => { cancelled = true; };
-  }, [initial, loadAttempt]);
+  }, [initial, loadAttempt, todayStr]);
 
   const retryLoad = () => {
     setLoading(true);
