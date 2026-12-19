@@ -1,8 +1,9 @@
 // src/data/githubService.ts
 import { Octokit } from "octokit";
+import { android, token } from "./credentials";
 
-const OWNER = "Tejasjagdale";
-const REPO = "github-db";
+export const OWNER = "Tejasjagdale";
+export const REPO = "github-db";
 
 const WORKOUT_FILE = "workoutData.json";
 const PROGRESS_FILE = "progressData.json";
@@ -13,15 +14,20 @@ const TODO_FILE = "todo.json";
 let octokit: Octokit | null = null;
 
 export function isGitHubConfigured(): boolean {
-  return Boolean(import.meta.env.VITE_GITHUB_TOKEN);
+  return Boolean(token);
 }
 
 export function getGitHubService() {
-  const token = import.meta.env.VITE_GITHUB_TOKEN;
   if (!token) return null;
 
   if (!octokit) {
     octokit = new Octokit({ auth: token });
+    if (android) octokit.hook.error("request", async error => {
+      if ("status" in error && [401, 403].includes(Number(error.status))) {
+        window.dispatchEvent(new Event("fittrack-auth-error"));
+      }
+      throw error;
+    });
   }
 
   const _octokit = octokit;

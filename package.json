@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:android": "tsc && vite build --mode android && cap copy android",
     "preview": "vite preview"
   },
   "dependencies": {
