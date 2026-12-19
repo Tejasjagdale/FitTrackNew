@@ -13,7 +13,7 @@ import {
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import AddIcon from '@mui/icons-material/Add'
 import { EditVariantCard } from '../components/EditVariantCard'
-import { getGitHubService, isGitHubConfigured } from '../data/githubService'
+import { deviceOnly, getGitHubService, isGitHubConfigured } from '../data/githubService'
 import { loadData, getData, setData, syncToGitHub } from '../data/dataService'
 import type { Variant } from '../data/workoutUtils'
 
@@ -118,7 +118,7 @@ export default function VariantPage() {
         `Update workout variants - ${new Date().toLocaleString('en-IN')}`
       )
 
-      setSyncMessage('✓ Successfully synced to GitHub!')
+      setSyncMessage(deviceOnly('workoutData.json') ? 'Saved on this device' : 'Synced to GitHub')
       setTimeout(() => setSyncMessage(''), 3000)
     } catch (err: any) {
       setSyncError(`Sync failed: ${err?.message || 'Unknown error'}`)
@@ -131,7 +131,7 @@ export default function VariantPage() {
     return (
       <Container sx={{ py: 6, textAlign: 'center' }}>
         <CircularProgress size={40} />
-        <Typography sx={{ mt: 2 }} color="text.primary">Loading workout variants from GitHub…</Typography>
+        <Typography sx={{ mt: 2 }} color="text.primary">Loading workout plans…</Typography>
       </Container>
     )
   }
@@ -216,7 +216,7 @@ export default function VariantPage() {
                     mt: 0.5
                   }}
                 >
-                  Unsaved changes detected — sync to GitHub to persist.
+                  Save your changes to keep them.
                 </Typography>
               ) : (
                 <Typography
@@ -224,7 +224,7 @@ export default function VariantPage() {
                   color="text.secondary"
                   sx={{ opacity: 0.7, mt: 0.5 }}
                 >
-                  Loaded from GitHub. Changes remain local until synced.
+                  {deviceOnly('workoutData.json') ? 'Stored on this device' : 'Synced with GitHub'}
                 </Typography>
               )}
             </Box>
@@ -316,7 +316,7 @@ export default function VariantPage() {
                   }}
 
                 >
-                  {isSyncing ? 'Syncing…' : 'Sync'}
+                  {isSyncing ? 'Saving...' : 'Save'}
                 </Button>
               )}
             </Stack>

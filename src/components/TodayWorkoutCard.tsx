@@ -37,7 +37,9 @@ export default function TodayWorkoutCard({ variant, onStart }: Props) {
         py: 2,
         borderRadius: 2,
         textAlign: "center",
-        width: "fit-content",
+        width: "100%",
+        boxSizing: "border-box",
+        overflowWrap: "anywhere",
         maxWidth: 420,
         mx: "auto",
 

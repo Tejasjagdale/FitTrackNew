@@ -3,20 +3,23 @@ import { createRoot } from "react-dom/client"
 import { BrowserRouter } from "react-router-dom"
 
 import "./styles.css"
-import "./data/todoDataService"
-import App from "./App"
-import Connect from "./components/Connect"
 import { restoreCredentials } from "./data/credentials"
 
 import { ThemeProvider } from "@mui/material/styles"
 import { glassTheme } from "./theme/glassTheme"
 
-restoreCredentials().catch(() => undefined).then(() => createRoot(document.getElementById("root") as HTMLElement).render(
+async function start() {
+  await restoreCredentials().catch(() => undefined)
+  const { default: App } = await import('./App')
+  createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <ThemeProvider theme={glassTheme}>
       <BrowserRouter>
-        <Connect><App /></Connect>
+        <App />
       </BrowserRouter>
     </ThemeProvider>
   </React.StrictMode>
-))
+  )
+}
+
+void start()

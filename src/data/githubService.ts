@@ -1,6 +1,6 @@
 // src/data/githubService.ts
 import { Octokit } from "octokit";
-import { android, token } from "./credentials";
+import { token } from "./credentials";
 
 export const OWNER = "Tejasjagdale";
 export const REPO = "github-db";
@@ -13,21 +13,31 @@ const TODO_FILE = "todo.json";
 
 let octokit: Octokit | null = null;
 
+const personal = import.meta.env.MODE === 'personal'
+const deviceKey = (path: string) => 'fittrack.device.' + path
+export function deviceOnly(path: string) {
+  return personal && (!token || localStorage.getItem(deviceKey(path)) !== null)
+}
+
+let snapshot: Promise<Record<string, unknown>> | undefined
+async function readDevice(path: string) {
+  const saved = localStorage.getItem(deviceKey(path))
+  if (saved !== null) return JSON.parse(saved)
+  snapshot ??= fetch('/snapshot.json').then(response => response.json() as Promise<Record<string, unknown>>)
+  const data = (await snapshot)[path]
+  if (!data) throw new Error('Missing device data for ' + path)
+  return JSON.parse(JSON.stringify(data))
+}
+
 export function isGitHubConfigured(): boolean {
-  return Boolean(token);
+  return personal || Boolean(token);
 }
 
 export function getGitHubService() {
-  if (!token) return null;
+  if (!isGitHubConfigured()) return null;
 
   if (!octokit) {
     octokit = new Octokit({ auth: token });
-    if (android) octokit.hook.error("request", async error => {
-      if ("status" in error && [401, 403].includes(Number(error.status))) {
-        window.dispatchEvent(new Event("fittrack-auth-error"));
-      }
-      throw error;
-    });
   }
 
   const _octokit = octokit;
@@ -36,6 +46,7 @@ export function getGitHubService() {
    * Fetch ANY JSON file, including large (>1MB).
    */
   async function fetchJSON(path: string) {
+    if (deviceOnly(path)) return readDevice(path)
     try {
       // 1) Get metadata
       const res = await _octokit.rest.repos.getContent({
@@ -67,6 +78,11 @@ export function getGitHubService() {
 
       throw new Error("Unsupported GitHub file encoding or missing content.");
     } catch (err) {
+      if (personal && path !== EXERCISE_DB_FILE) {
+        const data = await readDevice(path)
+        localStorage.setItem(deviceKey(path), JSON.stringify(data))
+        return data
+      }
       console.error("GitHub fetch failed:", err);
       throw err;
     }
@@ -76,6 +92,10 @@ export function getGitHubService() {
    * Update any JSON file (small or large).
    */
   async function updateJSON(path: string, data: any, commitMessage: string) {
+    if (deviceOnly(path)) {
+      localStorage.setItem(deviceKey(path), JSON.stringify(data))
+      return
+    }
     try {
       const content = btoa(
         unescape(encodeURIComponent(JSON.stringify(data, null, 2)))
