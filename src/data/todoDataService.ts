@@ -18,7 +18,7 @@ export async function loadTodoData(): Promise<TodoDatabase> {
   if (loadingTodo) return loadingTodo;
   const pending = todoSync.getPending();
   if (pending) return inMemoryTodo = pending;
-  if (inMemoryTodo && Date.now() - loadedAt < 15_000) return inMemoryTodo;
+  if (import.meta.env.MODE !== 'android' && inMemoryTodo && Date.now() - loadedAt < 15_000) return inMemoryTodo;
 
   const github = getGitHubService();
 

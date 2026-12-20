@@ -1,9 +1,11 @@
-﻿export function createAutoSync(key: string, write: (data: unknown, message: string) => Promise<unknown>) {
+import { webStorage } from './webStorage'
+
+export function createAutoSync(key: string, write: (data: unknown, message: string) => Promise<unknown>) {
   type Entry = { json: string; message: string }
   type Status = 'synced' | 'syncing' | 'pending'
   let pending: Entry | undefined
   try {
-    pending = JSON.parse(localStorage.getItem(key) ?? 'null') ?? undefined
+    pending = JSON.parse(webStorage()?.getItem(key) ?? 'null') ?? undefined
   } catch {
     // Local storage may be unavailable in private browsing.
   }
@@ -11,7 +13,7 @@
   let status: Status = pending ? 'pending' : 'synced'
   let active: Promise<void> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
-  let storeAvailable = true
+  let storeAvailable = false
   const listeners = new Set<() => void>()
 
   function notify(next: Status) {
@@ -21,8 +23,11 @@
 
   function persist() {
     try {
-      if (pending) localStorage.setItem(key, JSON.stringify(pending))
-      else localStorage.removeItem(key)
+      const storage = webStorage()
+      if (!storage) return
+      if (pending) storage.setItem(key, JSON.stringify(pending))
+      else storage.removeItem(key)
+      storeAvailable = true
     } catch {
       storeAvailable = false
     }

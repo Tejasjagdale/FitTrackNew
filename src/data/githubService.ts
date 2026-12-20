@@ -1,9 +1,8 @@
 // src/data/githubService.ts
 import { Octokit } from "octokit";
-import { token } from "./credentials";
 
-export const OWNER = "Tejasjagdale";
-export const REPO = "github-db";
+const OWNER = "Tejasjagdale";
+const REPO = "github-db";
 
 const WORKOUT_FILE = "workoutData.json";
 const PROGRESS_FILE = "progressData.json";
@@ -13,28 +12,13 @@ const TODO_FILE = "todo.json";
 
 let octokit: Octokit | null = null;
 
-const personal = import.meta.env.MODE === 'personal'
-const deviceKey = (path: string) => 'fittrack.device.' + path
-export function deviceOnly(path: string) {
-  return personal && (!token || localStorage.getItem(deviceKey(path)) !== null)
-}
-
-let snapshot: Promise<Record<string, unknown>> | undefined
-async function readDevice(path: string) {
-  const saved = localStorage.getItem(deviceKey(path))
-  if (saved !== null) return JSON.parse(saved)
-  snapshot ??= fetch('/snapshot.json').then(response => response.json() as Promise<Record<string, unknown>>)
-  const data = (await snapshot)[path]
-  if (!data) throw new Error('Missing device data for ' + path)
-  return JSON.parse(JSON.stringify(data))
-}
-
 export function isGitHubConfigured(): boolean {
-  return personal || Boolean(token);
+  return Boolean(import.meta.env.VITE_GITHUB_TOKEN);
 }
 
 export function getGitHubService() {
-  if (!isGitHubConfigured()) return null;
+  const token = import.meta.env.VITE_GITHUB_TOKEN;
+  if (!token) return null;
 
   if (!octokit) {
     octokit = new Octokit({ auth: token });
@@ -46,7 +30,6 @@ export function getGitHubService() {
    * Fetch ANY JSON file, including large (>1MB).
    */
   async function fetchJSON(path: string) {
-    if (deviceOnly(path)) return readDevice(path)
     try {
       // 1) Get metadata
       const res = await _octokit.rest.repos.getContent({
@@ -78,11 +61,6 @@ export function getGitHubService() {
 
       throw new Error("Unsupported GitHub file encoding or missing content.");
     } catch (err) {
-      if (personal && path !== EXERCISE_DB_FILE) {
-        const data = await readDevice(path)
-        localStorage.setItem(deviceKey(path), JSON.stringify(data))
-        return data
-      }
       console.error("GitHub fetch failed:", err);
       throw err;
     }
@@ -92,10 +70,6 @@ export function getGitHubService() {
    * Update any JSON file (small or large).
    */
   async function updateJSON(path: string, data: any, commitMessage: string) {
-    if (deviceOnly(path)) {
-      localStorage.setItem(deviceKey(path), JSON.stringify(data))
-      return
-    }
     try {
       const content = btoa(
         unescape(encodeURIComponent(JSON.stringify(data, null, 2)))

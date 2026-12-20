@@ -1,3 +1,4 @@
+import { webStorage } from './webStorage'
 import { getData } from "./dataService";
 
 export interface ExerciseOrder {
@@ -39,10 +40,10 @@ const WORKOUT_DATE_KEY = "workoutDate";
 
 export const getWorkoutState = (): WorkoutState => {
   try {
-    const stored = localStorage.getItem(WORKOUT_STATE_KEY);
+    const stored = webStorage()?.getItem(WORKOUT_STATE_KEY);
     if (stored) {
       const parsed: WorkoutState = JSON.parse(stored);
-      const lastDate = localStorage.getItem(WORKOUT_DATE_KEY);
+      const lastDate = webStorage()?.getItem(WORKOUT_DATE_KEY);
       const today = new Date().toDateString();
       if (lastDate !== today) {
         // new day, reset step but keep completed variants
@@ -51,7 +52,7 @@ export const getWorkoutState = (): WorkoutState => {
           workoutInProgress: false,
           currentStepIndex: 0,
         };
-        localStorage.setItem(WORKOUT_DATE_KEY, today);
+        webStorage()?.setItem(WORKOUT_DATE_KEY, today);
         return state;
       }
       return parsed;
@@ -66,13 +67,13 @@ export const getWorkoutState = (): WorkoutState => {
     workoutInProgress: false,
     completedVariants: [],
   };
-  localStorage.setItem(WORKOUT_STATE_KEY, JSON.stringify(initial));
-  localStorage.setItem(WORKOUT_DATE_KEY, new Date().toDateString());
+  webStorage()?.setItem(WORKOUT_STATE_KEY, JSON.stringify(initial));
+  webStorage()?.setItem(WORKOUT_DATE_KEY, new Date().toDateString());
   return initial;
 };
 
 export const saveWorkoutState = (state: WorkoutState) => {
-  localStorage.setItem(WORKOUT_STATE_KEY, JSON.stringify(state));
+  webStorage()?.setItem(WORKOUT_STATE_KEY, JSON.stringify(state));
 };
 
 export const getTodayVariant = (): Variant | null => {

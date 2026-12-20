@@ -13,7 +13,7 @@ import {
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import AddIcon from '@mui/icons-material/Add'
 import { EditVariantCard } from '../components/EditVariantCard'
-import { deviceOnly, getGitHubService, isGitHubConfigured } from '../data/githubService'
+import { getGitHubService, isGitHubConfigured } from '../data/githubService'
 import { loadData, getData, setData, syncToGitHub } from '../data/dataService'
 import type { Variant } from '../data/workoutUtils'
 
@@ -118,7 +118,7 @@ export default function VariantPage() {
         `Update workout variants - ${new Date().toLocaleString('en-IN')}`
       )
 
-      setSyncMessage(deviceOnly('workoutData.json') ? 'Saved on this device' : 'Synced to GitHub')
+      setSyncMessage('Synced to GitHub')
       setTimeout(() => setSyncMessage(''), 3000)
     } catch (err: any) {
       setSyncError(`Sync failed: ${err?.message || 'Unknown error'}`)
@@ -224,7 +224,7 @@ export default function VariantPage() {
                   color="text.secondary"
                   sx={{ opacity: 0.7, mt: 0.5 }}
                 >
-                  {deviceOnly('workoutData.json') ? 'Stored on this device' : 'Synced with GitHub'}
+                  Synced with GitHub
                 </Typography>
               )}
             </Box>

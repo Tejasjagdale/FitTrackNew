@@ -1,3 +1,4 @@
+import { webStorage } from './webStorage'
 export const source = 'https://wger.de/api/v2/exerciseinfo/'
 const key = 'fittrack.exercises.v1'
 type Credit = { license: number; license_author: string; author_history: string[] }
@@ -40,10 +41,10 @@ let refreshedAt = 0
 export function cachedExercises(): Exercise[] {
   if (memory.length) return memory
   try {
-    const data = JSON.parse(localStorage.getItem(key) || '[]')
+    const data = JSON.parse(webStorage()?.getItem(key) || '[]')
     if (Array.isArray(data)) {
       memory = data
-      refreshedAt = Number(localStorage.getItem(key + '.time')) || 0
+      refreshedAt = Number(webStorage()?.getItem(key + '.time')) || 0
     }
   } catch { /* Storage may be disabled. */ }
   return memory
@@ -82,7 +83,7 @@ export async function loadExercises(signal: AbortSignal, publish: (items: Exerci
   publish(memory)
   refreshedAt = Date.now()
   try {
-    localStorage.setItem(key, JSON.stringify(memory))
-    localStorage.setItem(key + '.time', String(refreshedAt))
+    webStorage()?.setItem(key, JSON.stringify(memory))
+    webStorage()?.setItem(key + '.time', String(refreshedAt))
   } catch { /* Use memory only. */ }
 }

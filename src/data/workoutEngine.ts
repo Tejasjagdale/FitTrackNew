@@ -1,3 +1,4 @@
+import { webStorage } from './webStorage'
 export interface WorkoutState {
   currentDayIndex: number
   currentStepIndex: number
@@ -5,7 +6,7 @@ export interface WorkoutState {
 }
 
 export const getWorkoutState = (): WorkoutState => {
-  const stored = localStorage.getItem('workoutState')
+  const stored = webStorage()?.getItem('workoutState')
   if (stored) return JSON.parse(stored)
 
   const initial: WorkoutState = {
@@ -14,12 +15,12 @@ export const getWorkoutState = (): WorkoutState => {
     workoutInProgress: false
   }
 
-  localStorage.setItem('workoutState', JSON.stringify(initial))
+  webStorage()?.setItem('workoutState', JSON.stringify(initial))
   return initial
 }
 
 export const saveWorkoutState = (state: WorkoutState) => {
-  localStorage.setItem('workoutState', JSON.stringify(state))
+  webStorage()?.setItem('workoutState', JSON.stringify(state))
 }
 
 // dummy data you replace with real data service

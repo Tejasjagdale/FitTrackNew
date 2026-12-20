@@ -3,7 +3,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.tejas.fittrack',
   appName: 'FitTrack',
-  webDir: process.env.FITTRACK_PRIVATE_WEB || 'dist',
+  webDir: 'dist',
   android: {
     // Keep Android 15+ system bars and display cutouts outside the WebView.
     adjustMarginsForEdgeToEdge: 'auto'

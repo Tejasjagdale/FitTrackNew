@@ -1,5 +1,3 @@
-import { mealKey } from '../data/credentials'
-
 export type MealEstimate = {
   calories: number
   protein: number
@@ -11,7 +9,7 @@ export type MealEstimate = {
 const macros = ['calories', 'protein', 'carbs', 'fats'] as const
 
 export async function estimateMeals(meals: string[]): Promise<MealEstimate> {
-  const key = mealKey
+  const key = import.meta.env.VITE_GROQ_KEY
   if (!key) throw new Error('Set VITE_GROQ_KEY in .env.local to enable meal estimates.')
 
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
