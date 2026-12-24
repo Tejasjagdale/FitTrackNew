@@ -100,7 +100,8 @@ export default function PremiumTaskCard({
             }
           } : undefined}
         >
-          <Typography fontWeight={700} sx={{ fontSize: '.95rem', lineHeight: 1.3, color: done ? 'text.secondary' : 'text.primary' }}>
+          <Typography fontWeight={700} sx={{ fontSize: '.95rem', lineHeight: 1.3, color: done ? 'text.secondary' : 'text.primary',
+            textDecoration: done && !routine ? 'line-through' : undefined }}>
             {title}
           </Typography>
           {hasDetails && <Stack direction="row" gap={.6} alignItems="center" flexWrap="wrap" sx={{ mt: .5 }}>

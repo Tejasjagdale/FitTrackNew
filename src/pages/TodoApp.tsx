@@ -9,6 +9,7 @@ import {
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined'
 import ViewAgendaOutlined from '@mui/icons-material/ViewAgendaOutlined'
 import AddRounded from '@mui/icons-material/AddRounded'
+import EmojiEventsRounded from '@mui/icons-material/EmojiEventsRounded'
 import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded'
 import SyncStatus from '../components/SyncStatus'
 import { useCelebration } from '../components/useCelebration'
@@ -60,6 +61,45 @@ function ProgressSummary({ label, done, total, color, onClick }: {
         </Typography>
       </Box>
     </ButtonBase>
+  )
+}
+
+function TaskProgress({ done, left, filtered, onAdd }: {
+  done: number; left: number; filtered: boolean; onAdd: () => void
+}) {
+  const total = done + left
+  const complete = total > 0 && left === 0
+  const percent = complete ? 100 : total ? Math.min(99, Math.round(100 * done / total)) : 0
+  const color = complete ? '#ffda89' : '#87efcf'
+  return (
+    <Stack spacing={1} sx={{ gridColumn: '1 / -1', px: .5, py: .25 }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
+        <Stack direction="row" alignItems="center" gap={1} role="status" aria-atomic="true">
+          {complete && <EmojiEventsRounded sx={{ color, fontSize: 32 }} />}
+          <Box>
+            <Typography fontSize={13} fontWeight={650} color={color}>
+              {complete ? (filtered ? 'All matches done!' : 'All tasks done!') : filtered ? 'Matching tasks' : 'All tasks'}
+            </Typography>
+            <Typography fontSize={28} fontWeight={800} lineHeight={1.2}>
+              {percent}% <Box component="span" sx={{ fontSize: 14, fontWeight: 600 }}>done</Box>
+            </Typography>
+          </Box>
+        </Stack>
+        <Button variant="contained" startIcon={<AddRounded />} onClick={onAdd}
+          sx={{ minHeight: 44, px: 1.5, background: 'linear-gradient(110deg,#9be6ff,#71d7eb)' }}>Task</Button>
+      </Stack>
+      <Box sx={{ height: 9, bgcolor: 'rgba(5,15,30,.55)', borderRadius: 8, overflow: 'hidden' }}>
+        <Box sx={{
+          height: '100%', width: total ? (100 * done / total) + '%' : 0, borderRadius: 'inherit',
+          background: 'linear-gradient(90deg,#78dfff,#78efc9,' + color + ')',
+          '@media (prefers-reduced-motion: no-preference)': { transition: 'width 380ms ease-out' }
+        }} />
+      </Box>
+      <Stack direction="row" justifyContent="space-between" flexWrap="wrap" gap={.5} fontSize={14} fontWeight={600}>
+        <span>{done} of {total} done</span>
+        <span>{left} left{total > 0 && ' · ' + (100 - percent) + '%'}</span>
+      </Stack>
+    </Stack>
   )
 }
 
@@ -124,8 +164,10 @@ export default function TodoApp() {
     (!selectedGroups.length || item.groupIds?.some(id => selectedGroups.includes(id)))
 
   const filteredTasks = tab === 1 ? pending.filter(matches) : []
+  const filteredDone = tab === 1 ? doneTasks.filter(matches) : []
+  const filtering = Boolean(deferredSearch.trim() || selectedGroups.length)
   const filteredRoutines = tab === 2 ? [...openRoutines, ...missedRoutines, ...doneRoutines].filter(matches) : []
-  const listLength = tab === 1 ? filteredTasks.length : tab === 2 ? filteredRoutines.length : doneTasks.length
+  const listLength = tab === 1 ? filteredTasks.length + filteredDone.length : tab === 2 ? filteredRoutines.length : doneTasks.length
 
   function changeTab(next: number) {
     setVisibleRows(25)
@@ -172,6 +214,12 @@ export default function TodoApp() {
   function toggleTask(task: Todo) {
     toggleTodo(task)
     if (task.status === 'completed') return
+    if (pending.length === 1) return celebrate('All tasks done!', true)
+    if (tab === 1) {
+      const left = filteredTasks.length - 1
+      if (!left) return celebrate('All matching tasks done!', true)
+      return celebrate(left === 1 ? 'Just one left!' : left + ' tasks left')
+    }
     const cleared = dueTasks.length === 1 && dueTasks[0].id === task.id
     celebrate(cleared ? 'All due tasks complete!' : 'Task complete', cleared)
   }
@@ -233,6 +281,8 @@ export default function TodoApp() {
             background: 'radial-gradient(ellipse at top left, #25507088, transparent 62%), radial-gradient(ellipse at bottom right, #16615c66, transparent 68%), #152338',
             borderColor: '#a1dbfa30'
           }}>
+            {tab === 1 ? <TaskProgress done={filteredDone.length} left={filteredTasks.length}
+              filtered={filtering} onAdd={() => setEditor({ mode: 'todo', item: null })} /> : <>
             <ProgressSummary label="Tasks due" done={completedDue} total={completedDue + dueTasks.length}
               color="#91e5ff" onClick={() => openList(1)} />
             <ProgressSummary label="Routines" done={doneRoutines.length} total={routines.length}
@@ -241,6 +291,7 @@ export default function TodoApp() {
               onClick={() => setEditor({ mode: 'todo', item: null })}>Task</Button>
             <Button variant="contained" startIcon={<AddRounded />} sx={{ minHeight: 44, background: 'linear-gradient(110deg,#91edd5,#63d7b4)' }}
               onClick={() => setEditor({ mode: 'routine', item: null })}>Routine</Button>
+            </>}
             <Box sx={{ gridColumn: '1 / -1', textAlign: 'center', lineHeight: 1, '&:empty': { display: 'none' } }}>
               <SyncStatus source={todoSync} hideSynced />
             </Box>
@@ -288,9 +339,17 @@ export default function TodoApp() {
                   '& .MuiInputLabel-root:not(.MuiInputLabel-shrink)': { transform: 'translate(14px, 13px)' } }} />
               {groups.length > 0 && <GroupFilter groups={groups} selected={selectedGroups} onApply={setSelectedGroups} />}
             </Stack>
-            {tab === 1
-              ? <ItemList title="Open tasks" empty="No matching tasks.">{filteredTasks.slice(0, visibleRows).map(taskRow)}</ItemList>
-              : <ItemList title="Daily routines" empty="No matching routines.">{filteredRoutines.slice(0, visibleRows).map(routineRow)}</ItemList>}
+            {tab === 1 ? <>
+              {listLength === 0 && <Paper sx={{ p: 2 }}>
+                <Typography color="text.secondary">{filtering ? 'No matching tasks.' : 'Add your first task to start your checklist.'}</Typography>
+              </Paper>}
+              {filteredTasks.length > 0 && <ItemList title="To do" empty="">
+                {filteredTasks.slice(0, visibleRows).map(taskRow)}
+              </ItemList>}
+              {filteredDone.length > 0 && visibleRows > filteredTasks.length && <ItemList title="Completed" empty="">
+                {filteredDone.slice(0, visibleRows - filteredTasks.length).map(taskRow)}
+              </ItemList>}
+            </> : <ItemList title="Daily routines" empty="No matching routines.">{filteredRoutines.slice(0, visibleRows).map(routineRow)}</ItemList>}
           </>}
 
           {tab === 3 && <>
