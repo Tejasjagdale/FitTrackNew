@@ -10,6 +10,7 @@ import type { Group, Routine } from '../../types/todoModels'
 import RoutineInsightDialog from './RoutineInsightPanel'
 
 interface Props {
+  children?: React.ReactNode
   title: string
   done: boolean
   meta?: string
@@ -43,7 +44,7 @@ function groupAccent(id: string) {
 }
 
 export default function PremiumTaskCard({
-  title, done, meta, onToggle, onEdit, groups = [], groupIds = [], isOverdue, isUrgent,
+  children, title, done, meta, onToggle, onEdit, groups = [], groupIds = [], isOverdue, isUrgent,
   streak, routine, missed, onMiss, onRoutineHistoryChange, variant = 'default'
 }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -156,6 +157,7 @@ export default function PremiumTaskCard({
         }}>
           <EditOutlined fontSize="small" />
         </IconButton>
+        {children && <Box sx={{ gridColumn: '1 / -1', minWidth: 0, mx: .75 }}>{children}</Box>}
       </Paper>
 
       {routine && historyOpen && <RoutineInsightDialog

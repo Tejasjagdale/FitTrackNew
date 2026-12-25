@@ -36,7 +36,14 @@ export interface Routine {
 
 export type TodoStatus = "pending" | "completed";
 
+export interface Subtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
 export interface Todo {
+  subtasks?: Subtask[];
   id: string;
   title: string;
   priority: Priority;

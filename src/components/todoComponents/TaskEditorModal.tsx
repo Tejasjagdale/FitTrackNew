@@ -132,6 +132,7 @@ export default function TaskEditorModal({
         priority,
         groupIds,
         deadline: deadline?.format("YYYY-MM-DD") ?? null,
+        subtasks: (item as Todo)?.subtasks,
         createdAt: (item as Todo)?.createdAt ?? new Date().toISOString(),
         completedAt: (item as Todo)?.completedAt ?? null,
         status: (item as Todo)?.status ?? "pending"
